@@ -41,6 +41,8 @@ def exercise(browser, width):
     p.click("#page-search button")
     p.wait_for_function("document.querySelector('#search-results').textContent.includes('غير متاحة')")
     nav("settings")
+    q("#storage-status").get_by_text("تخزين مؤقت فقط").wait_for()
+    assert q("#series-fetch").is_disabled()
     p.fill("#operator", "browser-test")
     # Browser-only fixtures. No provider request is sent.
     records = [dict(title='Title "A" <b>text</b>', symbol="N"+str(i), member="Member",
