@@ -138,7 +138,12 @@ select option{background:var(--bg4)}
 
 /* Responsive */
 @media(max-width:900px){
-  .sidebar{display:none}
+  .shell{flex-direction:column}
+  .sidebar{width:100%;height:auto;position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:6px}
+  .sidebar-brand,.sidebar>div{display:none}
+  .nav-item{padding:9px 4px;font-size:12px;gap:3px;justify-content:center}
+  .nav-badge{display:none}
+  .topbar{flex-wrap:wrap;gap:8px;padding:10px}
   .metrics{grid-template-columns:1fr 1fr}
   .two-col{grid-template-columns:1fr}
 }
@@ -146,6 +151,18 @@ select option{background:var(--bg4)}
   .metrics{grid-template-columns:1fr}
   .content{padding:12px}
 }
+.card,.two-col>*{min-width:0;overflow-wrap:anywhere}
+.nav-item,.list-item{background:transparent;text-align:right}
+.list-item{display:block;width:100%;color:inherit;overflow-wrap:anywhere}
+.list-item span{display:block;margin-top:4px}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.detail-panel{white-space:pre-line;scroll-margin-top:110px}
+.detail-panel a,.detail-panel button{display:block;margin:10px 0}
+#notice,#example-label{padding:10px;color:var(--amber)}
+#notice:empty{display:none}
+#example-label{display:flex;align-items:center;gap:8px}
+#example-label input{width:auto}
+@media(max-width:420px){.nav-icon{display:none}}
 </style>
 </head>
 <body>
@@ -158,65 +175,67 @@ select option{background:var(--bg4)}
       <div class="brand-name">منصة WTO</div>
       <div class="brand-sub">فرص التصدير السعودية</div>
     </div>
-    <div class="nav-item active" onclick="showPage('dashboard',this)">
+    <button class="nav-item active" data-page="dashboard">
       <span class="nav-icon">🏠</span> لوحة التحكم
-    </div>
-    <div class="nav-item" onclick="showPage('opportunities',this)">
+    </button>
+    <button class="nav-item" data-page="opportunities">
       <span class="nav-icon">⭐</span> الفرص
-      <span class="nav-badge" id="opp-badge">7</span>
-    </div>
-    <div class="nav-item" onclick="showPage('notifications',this)">
+      <span class="nav-badge" id="opp-badge">—</span>
+    </button>
+    <button class="nav-item" data-page="notifications">
       <span class="nav-icon">🔔</span> الإشعارات
       <span class="nav-badge" id="notif-badge">—</span>
-    </div>
-    <div class="nav-item" onclick="showPage('tariffs',this)">
+    </button>
+    <button class="nav-item" data-page="tariffs">
       <span class="nav-icon">📊</span> التعريفات
-    </div>
-    <div class="nav-item" onclick="showPage('search',this)">
+    </button>
+    <button class="nav-item" data-page="search">
       <span class="nav-icon">🔍</span> بحث WTO
-    </div>
+    </button>
     <div style="flex:1"></div>
-    <div class="nav-item" onclick="showPage('settings',this)">
+    <button class="nav-item" data-page="settings">
       <span class="nav-icon">⚙️</span> الإعدادات
-    </div>
+    </button>
   </div>
 
   <!-- MAIN -->
   <div class="main">
     <div class="topbar">
       <div style="display:flex;align-items:center;gap:10px">
-        <div class="dot"></div>
+        
         <div class="topbar-title" id="page-title">لوحة التحكم</div>
       </div>
       <div class="topbar-actions">
-        <span class="badge badge-green" id="api-status">جاري الاتصال...</span>
-        <button class="btn btn-secondary" onclick="doRefresh()">🔄 تحديث</button>
+        <span class="badge badge-amber" id="api-status">جاري الاتصال...</span>
+        <button class="btn btn-secondary" data-action="doRefresh">🔄 تحديث</button>
       </div>
     </div>
 
     <div class="content">
+      <div id="notice" role="status"></div>
+      <label id="example-label"><input type="checkbox" id="examples">عرض أمثلة غير موثقة للفرص والتعريفات لأغراض العرض فقط</label>
 
       <!-- ══ DASHBOARD ══ -->
       <div class="page active" id="page-dashboard">
         <div class="metrics" id="dash-metrics">
           <div class="metric"><div class="metric-label">الإشعارات</div><div class="metric-value" id="m-notifs">—</div><div class="metric-sub">TBT + SPS</div></div>
           <div class="metric"><div class="metric-label">مفتوحة للتعليق</div><div class="metric-value" id="m-open">—</div><div class="metric-sub amber">تتطلب مراجعة</div></div>
-          <div class="metric"><div class="metric-label">الفرص</div><div class="metric-value" id="m-opps">—</div><div class="metric-sub green">للمصدرين السعوديين</div></div>
-          <div class="metric"><div class="metric-label">أسواق مرصودة</div><div class="metric-value">18</div><div class="metric-sub">دولة عضو WTO</div></div>
+          <div class="metric"><div class="metric-label">فرص أولية</div><div class="metric-value" id="m-opps">—</div><div class="metric-sub green">للمصدرين السعوديين</div></div>
+          <div class="metric"><div class="metric-label">جهات مُخطِرة</div><div class="metric-value" id="markets">—</div><div class="metric-sub">ضمن الإشعارات المحمّلة</div></div>
         </div>
 
         <div class="two-col">
           <div class="card">
             <div class="card-header">
-              <div class="card-title">⭐ أعلى فرص التصدير</div>
-              <button class="btn btn-secondary" onclick="showPage('opportunities',document.querySelector('[onclick*=opportunities]'))">عرض الكل</button>
+              <div class="card-title">⭐ فرص محتملة تحتاج إلى التحقق</div>
+              <button class="btn btn-secondary" data-page="opportunities">عرض الكل</button>
             </div>
             <div id="dash-opps"><div class="empty-state"><div class="spinner"></div></div></div>
           </div>
           <div class="card">
             <div class="card-header">
               <div class="card-title">🔔 آخر إشعارات ePing</div>
-              <button class="btn btn-secondary" onclick="showPage('notifications',document.querySelector('[onclick*=notifications]'))">عرض الكل</button>
+              <button class="btn btn-secondary" data-page="notifications">عرض الكل</button>
             </div>
             <div id="dash-notifs"><div class="empty-state"><div class="spinner"></div></div></div>
           </div>
@@ -236,17 +255,17 @@ select option{background:var(--bg4)}
       <!-- ══ OPPORTUNITIES ══ -->
       <div class="page" id="page-opportunities">
         <div class="filters">
-          <input id="opp-search" placeholder="بحث..." oninput="filterOpps()">
-          <select id="opp-country" onchange="filterOpps()">
+          <input id="opp-search" placeholder="بحث...">
+          <select id="opp-country">
             <option value="">كل الدول</option>
             <option>الصين</option><option>الهند</option><option>الاتحاد الأوروبي</option>
             <option>الولايات المتحدة</option><option>اليابان</option><option>كوريا</option>
           </select>
-          <select id="opp-priority" onchange="filterOpps()">
+          <select id="opp-priority">
             <option value="">كل الأولويات</option>
             <option>حرج</option><option>عالي</option><option>متوسط</option>
           </select>
-          <button class="btn btn-secondary" onclick="filterOpps()">تصفية</button>
+          <button class="btn btn-secondary" data-action="filterOpps">تصفية</button>
         </div>
         <div class="two-col">
           <div>
@@ -263,26 +282,26 @@ select option{background:var(--bg4)}
       <!-- ══ NOTIFICATIONS ══ -->
       <div class="page" id="page-notifications">
         <div class="filters">
-          <input id="notif-search" placeholder="بحث في الإشعارات..." oninput="filterNotifs()">
-          <select id="notif-type" onchange="filterNotifs()">
+          <input id="notif-search" placeholder="بحث في الإشعارات...">
+          <select id="notif-type">
             <option value="">TBT + SPS</option>
             <option value="TBT">TBT فقط</option>
             <option value="SPS">SPS فقط</option>
           </select>
-          <select id="notif-status" onchange="filterNotifs()">
+          <select id="notif-status">
             <option value="">كل الحالات</option>
             <option value="open">مفتوح للتعليق</option>
           </select>
-          <input id="notif-member" placeholder="الدولة المُخطِرة..." oninput="filterNotifs()" style="max-width:160px">
-          <button class="btn btn-secondary" onclick="filterNotifs()">تصفية</button>
+          <input id="notif-member" placeholder="الدولة المُخطِرة..." style="max-width:160px">
+          <button class="btn btn-secondary" data-action="filterNotifs">تصفية</button>
         </div>
         <div class="two-col">
           <div>
             <div id="notif-list"><div class="empty-state"><div class="spinner"></div></div></div>
             <div class="pager" id="notif-pager" style="display:none">
-              <button id="notif-prev" onclick="notifPage(-1)">→ السابق</button>
+              <button id="notif-prev">→ السابق</button>
               <span class="pager-info" id="notif-page-info">1/1</span>
-              <button id="notif-next" onclick="notifPage(1)">التالي ←</button>
+              <button id="notif-next">التالي ←</button>
             </div>
           </div>
           <div>
@@ -297,18 +316,18 @@ select option{background:var(--bg4)}
       <div class="page" id="page-tariffs">
         <div class="card">
           <div class="card-header">
-            <div class="card-title">📊 التعريفات الجمركية MFN على المنتجات السعودية (2023)</div>
+            <div class="card-title">📊 التعريفات الجمركية على المنتجات السعودية</div>
           </div>
           <div style="overflow-x:auto">
             <table class="tbl">
-              <thead><tr><th>المنتج</th><th>كود HS</th><th>🇨🇳 الصين</th><th>🇮🇳 الهند</th><th>🇪🇺 EU</th><th>🇺🇸 USA</th><th>🇯🇵 اليابان</th><th>أفضل سوق</th></tr></thead>
+              <thead><tr><th>المنتج</th><th>كود HS</th><th>🇨🇳 الصين</th><th>🇮🇳 الهند</th><th>🇪🇺 EU</th><th>🇺🇸 USA</th><th>🇯🇵 اليابان</th><th>أدنى نسبة</th></tr></thead>
               <tbody id="tariff-full-body"></tbody>
             </table>
           </div>
           <div style="display:flex;gap:16px;margin-top:12px;font-size:11px;color:var(--t3)">
             <span style="display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block"></span>أقل من 5% — مناسب</span>
             <span style="display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:var(--amber);display:inline-block"></span>5–10% — متوسط</span>
-            <span style="display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:var(--red);display:inline-block"></span>أكثر من 10% — تحدي</span>
+            <span style="display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:var(--red);display:inline-block"></span>10% فأكثر — تحدي</span>
           </div>
         </div>
       </div>
@@ -322,7 +341,7 @@ select option{background:var(--bg4)}
             <input id="s-hs" placeholder="كود HS (مثال: 2709)" style="max-width:150px">
             <input id="s-from" type="date" style="max-width:150px">
             <input id="s-to" type="date" style="max-width:150px">
-            <button class="btn btn-primary" onclick="liveSearch()">بحث</button>
+            <button class="btn btn-primary" data-action="liveSearch">بحث</button>
           </div>
           <div id="search-results"><div class="empty-state"><div class="empty-icon">🔍</div><div>اكتب مصطلح البحث واضغط "بحث"</div></div></div>
         </div>
@@ -333,20 +352,15 @@ select option{background:var(--bg4)}
         <div class="card">
           <div class="card-header"><div class="card-title">⚙️ إعدادات المنصة</div></div>
           <div style="display:flex;flex-direction:column;gap:14px;max-width:500px">
-            <div>
-              <div style="font-size:12px;color:var(--t2);margin-bottom:6px">🔑 WTO API Key</div>
-              <input type="password" id="cfg-wto" placeholder="مفتاح من apiportal.wto.org" style="width:100%">
-              <div style="font-size:10px;color:var(--t3);margin-top:4px">سجّل مجاناً على <a href="https://apiportal.wto.org" target="_blank">apiportal.wto.org</a> — اشترك في: ePing + QRS + Time Series</div>
-            </div>
-            <div>
-              <div style="font-size:12px;color:var(--t2);margin-bottom:6px">🤖 Claude API Key</div>
-              <input type="password" id="cfg-claude" placeholder="sk-ant-..." style="width:100%">
-              <div style="font-size:10px;color:var(--t3);margin-top:4px">من <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a></div>
-            </div>
+            <p>تُدار مفاتيح الخدمات على الخادم فقط. <a href="https://apiportal.wto.org">بوابة WTO</a> · <a href="https://console.anthropic.com">Anthropic</a></p>
+            <label>رمز المشغّل للتحديث والتحليل فقط
+              <input type="password" id="operator" autocomplete="off" placeholder="لا تُدخل مفتاح أي خدمة">
+            </label>
+            <p>لا ترسل أي بيانات خاصة أو مقيّدة للتحليل الخارجي.</p>
             <div id="health-info" class="detail-panel" style="font-size:12px"></div>
             <div style="display:flex;gap:8px">
-              <button class="btn btn-primary" onclick="checkHealth()">🔍 اختبار الاتصال</button>
-              <button class="btn btn-secondary" onclick="doRefresh()">🔄 تحديث البيانات</button>
+              <button class="btn btn-primary" data-action="checkHealth">🔍 حالة المزامنة</button>
+              <button class="btn btn-secondary" data-action="doRefresh">🔄 تحديث البيانات</button>
             </div>
           </div>
         </div>
@@ -356,335 +370,6 @@ select option{background:var(--bg4)}
   </div><!-- /main -->
 </div><!-- /shell -->
 
-<script>
-// ════════════════════════════════════════════════════
-//  STATE
-// ════════════════════════════════════════════════════
-var PAGE_TITLES = {dashboard:'لوحة التحكم',opportunities:'الفرص',notifications:'الإشعارات',tariffs:'التعريفات',search:'بحث WTO',settings:'الإعدادات'};
-var _notifs = [], _opps = [], _tariffs = [];
-var _notifPage = 1, _notifFiltered = [];
-var ROWS = 20;
-
-// ════════════════════════════════════════════════════
-//  NAVIGATION
-// ════════════════════════════════════════════════════
-function showPage(id, el) {
-  document.querySelectorAll('.page').forEach(function(p){p.classList.remove('active')});
-  document.querySelectorAll('.nav-item').forEach(function(n){n.classList.remove('active')});
-  var pg = document.getElementById('page-'+id);
-  if(pg) pg.classList.add('active');
-  if(el) el.classList.add('active');
-  document.getElementById('page-title').textContent = PAGE_TITLES[id] || id;
-}
-
-// ════════════════════════════════════════════════════
-//  API CALLS
-// ════════════════════════════════════════════════════
-function api(path, cb) {
-  fetch(path)
-    .then(function(r){return r.json()})
-    .then(cb)
-    .catch(function(e){console.error(path, e)});
-}
-
-function loadAll() {
-  api('/api/stats', function(d) {
-    document.getElementById('m-notifs').textContent = (d.total_notifications||0).toLocaleString();
-    document.getElementById('m-open').textContent   = (d.open||0).toLocaleString();
-    document.getElementById('m-opps').textContent   = (d.total_opportunities||0).toLocaleString();
-    document.getElementById('notif-badge').textContent = d.total_notifications || '—';
-    document.getElementById('api-status').textContent  = '✅ متصل';
-    document.getElementById('api-status').className = 'badge badge-green';
-  });
-  api('/api/notifications?rows=200', function(d) {
-    _notifs = d.notifications || [];
-    renderDashNotifs();
-    filterNotifs();
-  });
-  api('/api/opportunities', function(d) {
-    _opps = d.opportunities || [];
-    renderDashOpps();
-    filterOpps();
-  });
-  api('/api/tariffs', function(d) {
-    _tariffs = d.tariffs || [];
-    renderTariffs();
-    renderDashTariffs();
-  });
-}
-
-function doRefresh() {
-  document.getElementById('api-status').innerHTML = '<div class="spinner"></div>';
-  fetch('/api/refresh', {method:'POST'})
-    .then(function(r){return r.json()})
-    .then(function(){loadAll()});
-}
-
-function checkHealth() {
-  api('/api/health', function(d) {
-    document.getElementById('health-info').innerHTML =
-      '<b>حالة المنصة:</b><br>' +
-      'إشعارات محفوظة: ' + d.notifications + '<br>' +
-      'فرص محفوظة: ' + d.opportunities + '<br>' +
-      'WTO API Key: ' + (d.wto_key ? '✅ موجود' : '❌ غير موجود') + '<br>' +
-      'Claude API Key: ' + (d.claude_key ? '✅ موجود' : '❌ غير موجود') + '<br>' +
-      'آخر تحديث: ' + (d.cached_at ? new Date(d.cached_at).toLocaleString('ar') : 'لم يتم بعد');
-  });
-}
-
-// ════════════════════════════════════════════════════
-//  DASHBOARD
-// ════════════════════════════════════════════════════
-function renderDashOpps() {
-  var top = _opps.slice(0,5);
-  if(!top.length){document.getElementById('dash-opps').innerHTML='<div class="empty-state"><div class="empty-icon">⭐</div><div>لا توجد فرص</div></div>';return}
-  var html = top.map(function(o){
-    var pr = o.priority==='حرج'?'badge-red':o.priority==='عالي'?'badge-amber':'badge-blue';
-    var sc = o.score>=80?'var(--green)':o.score>=60?'var(--amber)':'var(--red)';
-    return '<div class="list-item" onclick="showPage(\'opportunities\',document.querySelector(\'[onclick*=opportunities]\'));setTimeout(function(){selectOpp('+JSON.stringify(o)+')}),100)">'+
-      '<div class="item-top"><div class="item-title">'+o.title+'</div>'+
-      '<div style="display:flex;gap:4px"><span class="badge '+pr+'">'+o.priority+'</span><span class="badge badge-green">'+o.score+'</span></div></div>'+
-      '<div class="item-meta"><span>'+o.hs+'</span><span>·</span><span>'+o.agreement+'</span></div>'+
-      '<div class="score-bar"><div class="score-fill" style="width:'+o.score+'%;background:'+sc+'"></div></div></div>';
-  }).join('');
-  document.getElementById('dash-opps').innerHTML = html;
-}
-
-function renderDashNotifs() {
-  var top = _notifs.slice(0,5);
-  if(!top.length){document.getElementById('dash-notifs').innerHTML='<div class="empty-state"><div class="empty-icon">🔔</div><div>لا توجد إشعارات</div></div>';return}
-  var html = top.map(function(n){
-    var tc = n.type==='TBT'?'badge-tbt':'badge-sps';
-    var st = n.status==='مفتوح للتعليق'?'<span class="badge badge-amber">مفتوح</span>':'<span class="badge" style="background:rgba(110,118,129,.15);color:var(--t3)">منتهي</span>';
-    return '<div class="list-item" onclick="showPage(\'notifications\',document.querySelector(\'[onclick*=notifications]\'));setTimeout(function(){selectNotif('+JSON.stringify(n)+')}),100)">'+
-      '<div class="item-top"><div class="item-title" style="font-size:12px">'+n.title.substring(0,80)+'</div>'+
-      '<span class="badge '+tc+'">'+n.type+'</span></div>'+
-      '<div class="item-meta">'+st+'<span>'+n.member+'</span><span>·</span><span>'+n.date+'</span></div></div>';
-  }).join('');
-  document.getElementById('dash-notifs').innerHTML = html;
-}
-
-function renderDashTariffs() {
-  if(!_tariffs.length)return;
-  var html = _tariffs.map(function(t){
-    function cls(v){return v===0?'tbl-good':v<5?'tbl-good':v<10?'tbl-mid':'tbl-bad'}
-    function fmt(v){return v===0?'0%':v+'%'}
-    return '<tr><td>'+t.product+'</td><td><span class="badge badge-blue" style="font-size:10px">'+t.hs+'</span></td>'+
-      '<td class="'+cls(t.china)+'">'+fmt(t.china)+'</td>'+
-      '<td class="'+cls(t.india)+'">'+fmt(t.india)+'</td>'+
-      '<td class="'+cls(t.eu)+'">'+fmt(t.eu)+'</td>'+
-      '<td class="'+cls(t.usa)+'">'+fmt(t.usa)+'</td>'+
-      '<td class="'+cls(t.japan)+'">'+fmt(t.japan)+'</td></tr>';
-  }).join('');
-  document.getElementById('dash-tariff-body').innerHTML = html;
-}
-
-// ════════════════════════════════════════════════════
-//  OPPORTUNITIES
-// ════════════════════════════════════════════════════
-function filterOpps() {
-  var kw  = (document.getElementById('opp-search')||{value:''}).value.toLowerCase();
-  var ctr = (document.getElementById('opp-country')||{value:''}).value;
-  var pri = (document.getElementById('opp-priority')||{value:''}).value;
-  var data = _opps.filter(function(o){
-    return (!kw  || o.title.toLowerCase().includes(kw) || o.hs.includes(kw)) &&
-           (!ctr || o.country===ctr) &&
-           (!pri || o.priority===pri);
-  });
-  var html = data.map(function(o){
-    var pr = o.priority==='حرج'?'badge-red':o.priority==='عالي'?'badge-amber':'badge-blue';
-    var sc = o.score>=80?'var(--green)':o.score>=60?'var(--amber)':'var(--red)';
-    return '<div class="list-item" onclick="selectOpp('+JSON.stringify(o)+')">'+
-      '<div class="item-top"><div class="item-title">'+o.title+'</div>'+
-      '<div style="display:flex;gap:4px"><span class="badge '+pr+'">'+o.priority+'</span><span class="badge badge-green">'+o.score+'</span></div></div>'+
-      '<div class="item-meta"><span>HS: '+o.hs+'</span><span>·</span><span>'+o.agreement+'</span><span>·</span><span>'+o.type+'</span></div>'+
-      '<div class="score-bar"><div class="score-fill" style="width:'+o.score+'%;background:'+sc+'"></div></div></div>';
-  }).join('') || '<div class="empty-state"><div class="empty-icon">⭐</div><div>لا نتائج</div></div>';
-  document.getElementById('opp-list').innerHTML = html;
-}
-
-function selectOpp(o) {
-  document.getElementById('opp-detail').innerHTML =
-    '<h3>'+o.title+'</h3>'+
-    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+
-      '<span class="badge badge-blue">HS: '+o.hs+'</span>'+
-      '<span class="badge badge-green">درجة: '+o.score+'/100</span>'+
-      '<span class="badge badge-amber">'+o.type+'</span>'+
-    '</div>'+
-    '<div style="margin-bottom:8px"><b>الدولة المستهدفة:</b> '+o.country+'</div>'+
-    '<div style="margin-bottom:8px"><b>الأساس القانوني:</b> '+o.agreement+'</div>'+
-    '<div style="margin-bottom:14px"><b>الأولوية:</b> '+o.priority+'</div>'+
-    '<button class="btn btn-ai" onclick="analyzeOpp('+JSON.stringify(o)+')">🤖 تحليل بالذكاء الاصطناعي</button>'+
-    '<div id="opp-ai" style="margin-top:12px"></div>';
-}
-
-function analyzeOpp(o) {
-  document.getElementById('opp-ai').innerHTML = '<div class="spinner"></div> جاري التحليل...';
-  fetch('/api/analyze-opportunity', {
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body: JSON.stringify(o)
-  }).then(function(r){return r.json()}).then(function(d){
-    document.getElementById('opp-ai').innerHTML = d.analysis ?
-      '<div class="detail-panel ai-output">'+d.analysis+'</div>' :
-      '<div style="color:var(--red)">'+( d.error||'خطأ في التحليل')+'</div>';
-  }).catch(function(){document.getElementById('opp-ai').innerHTML='<div style="color:var(--red)">تعذّر الاتصال</div>'});
-}
-
-// ════════════════════════════════════════════════════
-//  NOTIFICATIONS
-// ════════════════════════════════════════════════════
-function filterNotifs() {
-  var kw = (document.getElementById('notif-search')||{value:''}).value.toLowerCase();
-  var tp = (document.getElementById('notif-type')||{value:''}).value;
-  var st = (document.getElementById('notif-status')||{value:''}).value;
-  var mb = (document.getElementById('notif-member')||{value:''}).value.toLowerCase();
-  _notifFiltered = _notifs.filter(function(n){
-    return (!kw || n.title.toLowerCase().includes(kw) || n.symbol.toLowerCase().includes(kw)) &&
-           (!tp || n.type===tp) &&
-           (!st || n.status==='مفتوح للتعليق') &&
-           (!mb || n.member.toLowerCase().includes(mb));
-  });
-  _notifPage = 1;
-  renderNotifPage();
-}
-
-function renderNotifPage() {
-  var total = _notifFiltered.length;
-  var pages = Math.max(1, Math.ceil(total/ROWS));
-  var start = (_notifPage-1)*ROWS;
-  var slice = _notifFiltered.slice(start, start+ROWS);
-  var html = slice.map(function(n){
-    var tc = n.type==='TBT'?'badge-tbt':'badge-sps';
-    var st = n.status==='مفتوح للتعليق'?'<span class="badge badge-amber">مفتوح</span>':'<span class="badge" style="background:rgba(110,118,129,.15);color:var(--t3)">منتهي</span>';
-    return '<div class="list-item" onclick="selectNotif('+JSON.stringify(n)+')">'+
-      '<div class="item-top"><div class="item-title" style="font-size:12px">'+n.title.substring(0,90)+'</div>'+
-      '<span class="badge '+tc+'">'+n.type+'</span></div>'+
-      '<div class="item-meta">'+st+'<span>'+n.member+'</span><span>·</span><span>'+n.date+'</span>'+
-      (n.saudiMatch&&n.saudiMatch.length?'<span class="badge badge-amber" style="font-size:9px">🇸🇦 صلة بالسعودية</span>':'')+
-      '</div></div>';
-  }).join('') || '<div class="empty-state"><div class="empty-icon">🔔</div><div>لا نتائج</div></div>';
-  document.getElementById('notif-list').innerHTML = html;
-  var pager = document.getElementById('notif-pager');
-  if(total>ROWS){
-    pager.style.display='flex';
-    document.getElementById('notif-page-info').textContent = _notifPage+'/'+pages+' ('+total+' إشعار)';
-    document.getElementById('notif-prev').disabled = _notifPage<=1;
-    document.getElementById('notif-next').disabled = _notifPage>=pages;
-  } else {
-    pager.style.display='none';
-  }
-}
-
-function notifPage(dir) {
-  var pages = Math.max(1, Math.ceil(_notifFiltered.length/ROWS));
-  _notifPage = Math.max(1, Math.min(pages, _notifPage+dir));
-  renderNotifPage();
-}
-
-function selectNotif(n) {
-  var docsHtml = (n.docs||[]).map(function(d){
-    return '<a href="'+d.url+'" target="_blank" class="btn btn-secondary" style="font-size:11px;padding:4px 10px;display:inline-block;margin:3px">📄 '+d.name+'</a>';
-  }).join('');
-  document.getElementById('notif-detail').innerHTML =
-    '<h3>'+n.title.substring(0,100)+'</h3>'+
-    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+
-      '<span class="badge '+(n.type==='TBT'?'badge-tbt':'badge-sps')+'">'+n.type+'</span>'+
-      '<span class="badge '+(n.status==='مفتوح للتعليق'?'badge-amber':'')+'">'+n.status+'</span>'+
-    '</div>'+
-    '<div style="margin-bottom:6px"><b>الرمز:</b> '+n.symbol+'</div>'+
-    '<div style="margin-bottom:6px"><b>الدولة:</b> '+n.member+'</div>'+
-    '<div style="margin-bottom:6px"><b>التاريخ:</b> '+n.date+'</div>'+
-    (n.commentDeadline?'<div style="margin-bottom:6px"><b>موعد التعليق:</b> <span style="color:var(--amber)">'+n.commentDeadline+'</span></div>':'')+
-    (n.products&&n.products.length?'<div style="margin-bottom:6px"><b>المنتجات:</b> '+n.products.join('، ')+'</div>':'')+
-    (n.saudiMatch&&n.saudiMatch.length?'<div style="margin-bottom:10px"><span class="badge badge-amber">🇸🇦 منتجات سعودية متأثرة: '+n.saudiMatch.map(function(s){return s.name}).join('، ')+'</span></div>':'')+
-    (docsHtml?'<div style="margin-bottom:10px">'+docsHtml+'</div>':'')+
-    (n.epingLink?'<a href="'+n.epingLink+'" target="_blank" class="btn btn-secondary" style="font-size:11px;display:inline-block;margin-bottom:12px">🔗 فتح في ePing</a><br>':'')+
-    '<button class="btn btn-ai" onclick="analyzeNotif('+JSON.stringify(n)+')">🤖 تحليل قانوني</button>'+
-    '<div id="notif-ai" style="margin-top:12px"></div>';
-}
-
-function analyzeNotif(n) {
-  document.getElementById('notif-ai').innerHTML = '<div class="spinner"></div> جاري التحليل...';
-  fetch('/api/analyze', {
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body: JSON.stringify(n)
-  }).then(function(r){return r.json()}).then(function(d){
-    document.getElementById('notif-ai').innerHTML = d.analysis ?
-      '<div class="detail-panel ai-output">'+d.analysis+'</div>' :
-      '<div style="color:var(--red)">'+(d.error||'تعذّر التحليل — تحقق من Claude API Key')+'</div>';
-  }).catch(function(){document.getElementById('notif-ai').innerHTML='<div style="color:var(--red)">تعذّر الاتصال</div>'});
-}
-
-// ════════════════════════════════════════════════════
-//  TARIFFS
-// ════════════════════════════════════════════════════
-function renderTariffs() {
-  if(!_tariffs.length)return;
-  var html = _tariffs.map(function(t){
-    var vals = [t.china,t.india,t.eu,t.usa,t.japan];
-    var names = ['الصين','الهند','EU','USA','اليابان'];
-    var minVal = Math.min.apply(null, vals);
-    var best = names[vals.indexOf(minVal)];
-    function cls(v){return v===0||v<5?'tbl-good':v<10?'tbl-mid':'tbl-bad'}
-    function fmt(v){return v===0?'0%':v+'%'}
-    return '<tr><td>'+t.product+'</td><td><span class="badge badge-blue" style="font-size:10px">'+t.hs+'</span></td>'+
-      '<td class="'+cls(t.china)+'">'+fmt(t.china)+'</td>'+
-      '<td class="'+cls(t.india)+'">'+fmt(t.india)+'</td>'+
-      '<td class="'+cls(t.eu)+'">'+fmt(t.eu)+'</td>'+
-      '<td class="'+cls(t.usa)+'">'+fmt(t.usa)+'</td>'+
-      '<td class="'+cls(t.japan)+'">'+fmt(t.japan)+'</td>'+
-      '<td><span class="badge badge-green" style="font-size:10px">'+best+'</span></td></tr>';
-  }).join('');
-  document.getElementById('tariff-full-body').innerHTML = html;
-}
-
-// ════════════════════════════════════════════════════
-//  LIVE SEARCH
-// ════════════════════════════════════════════════════
-function liveSearch() {
-  var txt  = document.getElementById('s-text').value;
-  var hs   = document.getElementById('s-hs').value;
-  var from = document.getElementById('s-from').value;
-  var to   = document.getElementById('s-to').value;
-  if(!txt&&!hs&&!from){
-    document.getElementById('search-results').innerHTML='<div class="empty-state"><div class="empty-icon">🔍</div><div>أدخل مصطلح بحث</div></div>';
-    return;
-  }
-  document.getElementById('search-results').innerHTML='<div class="empty-state"><div class="spinner"></div></div>';
-  var params = new URLSearchParams();
-  if(txt) params.set('freeText', txt);
-  if(hs)  params.set('hs', hs);
-  if(from) params.set('distributionDateFrom', from);
-  if(to)   params.set('distributionDateTo', to);
-  fetch('/api/wto/live-search?'+params.toString())
-    .then(function(r){return r.json()})
-    .then(function(d){
-      var notifs = d.notifications || [];
-      if(!notifs.length){
-        document.getElementById('search-results').innerHTML='<div class="empty-state"><div class="empty-icon">🔍</div><div>لا نتائج</div></div>';
-        return;
-      }
-      var html = '<div style="color:var(--t3);font-size:12px;margin-bottom:10px">'+notifs.length+' نتيجة</div>'+
-        notifs.map(function(n){
-          var tc = n.type==='TBT'?'badge-tbt':'badge-sps';
-          return '<div class="list-item" onclick="selectNotif('+JSON.stringify(n)+');showPage(\'notifications\',document.querySelector(\'[onclick*=notifications]\'))">'+
-            '<div class="item-top"><div class="item-title" style="font-size:12px">'+n.title.substring(0,100)+'</div>'+
-            '<span class="badge '+tc+'">'+n.type+'</span></div>'+
-            '<div class="item-meta"><span>'+n.member+'</span><span>·</span><span>'+n.date+'</span></div></div>';
-        }).join('');
-      document.getElementById('search-results').innerHTML = html;
-    })
-    .catch(function(){
-      document.getElementById('search-results').innerHTML='<div class="empty-state"><div class="empty-icon">⚠️</div><div>خطأ في الاتصال — تحقق من WTO API Key</div></div>';
-    });
-}
-
-// ════════════════════════════════════════════════════
-//  INIT
-// ════════════════════════════════════════════════════
-loadAll();
-</script>
+<script src="/static/app.js"></script>
 </body>
 </html>
