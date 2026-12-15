@@ -4,11 +4,10 @@ import logging
 import threading
 import re
 import requests
-from datetime import datetime
+from datetime import date, datetime, timezone
 from flask import Flask, jsonify, request
 from flask import abort, send_from_directory
 from werkzeug.exceptions import HTTPException
-from datetime import timezone, date
 import secrets
 import math
 
@@ -114,7 +113,7 @@ WTO_AGREEMENTS = {
 # ════════════════════════════════════════════════════════════════
 
 def source_state(snapshot):
-    if snapshot["state"] == "current" and time.time() - snapshot["at"] >= CACHE_TTL:
+    if snapshot["state"] in {"current", "limited"} and time.time() - snapshot["at"] >= CACHE_TTL:
         return "stale"
     return snapshot["state"]
 
@@ -146,12 +145,17 @@ def parse_notification(it):
 
     prods = it.get("productsFreeTextPlain") or it.get("productsFreeText") or ""
     if isinstance(prods, str):
-        prods = [p.strip() for p in re.split(r"[,;،]", prods) if p.strip()][:5]
+        prods = [p.strip() for p in re.split(r"[,;،]", prods) if p.strip()]
     elif not isinstance(prods, list):
         prods = []
 
+    member = it.get("notifyingMember") or it.get("member") or ""
+    if not isinstance(member, str) or not all(isinstance(x, str) for x in prods):
+        raise ValueError("unsupported notification fields")
     date_raw = it.get("distributionDate") or ""
     dead_raw = it.get("commentDeadlineDate") or ""
+    if not isinstance(date_raw, str) or not isinstance(dead_raw, str):
+        raise ValueError("unsupported date fields")
     status = "غير معروف"
     flag = it.get("isOpenForComments")
     try:
@@ -171,8 +175,8 @@ def parse_notification(it):
         for line in raw.split("\n"):
             for part in line.split(","):
                 part = part.strip()
-                if part.startswith("http"):
-                    docs.append({"name": "مستند رسمي", "url": part, "type": "pdf"})
+                if part.startswith("https://"):
+                    docs.append({"name": "مستند مرتبط", "url": part, "type": "pdf"})
     if not docs and dol_link:
         dol_url = "https://docs.wto.org/dol2fe/Pages/SS/directdoc.aspx?filename=q:/" + dol_link.replace("\\", "/")
         docs.append({"name": "وثيقة WTO", "url": dol_url, "type": "doc"})
@@ -183,14 +187,15 @@ def parse_notification(it):
 
     # Match Saudi products
     saudi_match = []
+    codes = set(re.findall(r"(?<![0-9])[0-9]{6}(?![0-9])", " ".join([title_en, *prods])))
     for hs, name in SAUDI_HS.items():
-        if hs in " ".join(prods) or name in title_en:
+        if hs in codes or (name != hs and name in title_en):
             saudi_match.append({"hs": hs, "name": name})
 
     return {
         "id":              sym or str(it.get("id", "")),
         "symbol":          sym,
-        "member":          it.get("notifyingMember") or it.get("member") or "",
+        "member":          member,
         "memberCode":      it.get("notifyingMemberCode") or it.get("memberCode") or "",
         "date":            date_raw[:10] if len(date_raw) >= 10 else date_raw,
         "type":            ntype,
@@ -225,12 +230,17 @@ def fetch_notifications():
         data = wto_get(EPING_URL, {"page": page, "pageSize": 50, "language": 1})
         rows = extract_rows(data)
         total = data.get("totalCount", data.get("total")) if isinstance(data, dict) else None
+        before = len(records)
         for item in rows:
             record = parse_notification(item)
-            if not record["id"]:
+            if not record["id"] or not record["title"]:
                 raise ValueError("missing identity")
             records[record["id"]] = record
-        if total is not None and len(records) >= int(total):
+        if rows and len(records) == before:
+            raise ValueError("repeated page")
+        if total is not None and len(records) > int(total):
+            raise ValueError("inconsistent total")
+        if total is not None and len(records) == int(total):
             return list(records.values()), "current"
         if not rows or (total is None and len(rows) < 50):
             if total is not None:
@@ -331,6 +341,8 @@ def stats():
     n = snapshot["notifications"]
     o = snapshot["opportunities"]
     return jsonify({
+        "source": source_state(snapshot),
+        "cached_at": timestamp(snapshot["at"]),
         "total_notifications": len(n),
         "sps":  sum(1 for x in n if x["type"] == "SPS"),
         "tbt":  sum(1 for x in n if x["type"] == "TBT"),
@@ -378,7 +390,9 @@ def get_notifications():
 
 @app.route("/api/opportunities")
 def get_opportunities():
-    data = legacy_examples() if request.args.get("examples") == "1" else list(_cache["opportunities"])
+    snapshot = _cache
+    examples = request.args.get("examples") == "1"
+    data = legacy_examples() if examples else list(snapshot["opportunities"])
     country = request.args.get("country", "").lower()
     ptype   = request.args.get("type", "").lower()
     try:
@@ -395,7 +409,9 @@ def get_opportunities():
     if min_sc:
         data = [o for o in data if o.get("score") is not None and o["score"] >= min_sc]
     data.sort(key=lambda x: x.get("score") or 0, reverse=True)
-    return jsonify({"opportunities": data, "total": len(data)})
+    return jsonify(opportunities=data, total=len(data), verified=False,
+                   source="examples" if examples else source_state(snapshot),
+                   cached_at=None if examples else timestamp(snapshot["at"]))
 
 
 @app.route("/api/tariffs")
@@ -422,7 +438,11 @@ def force_refresh():
         abort(503)
     if not _lock.acquire(blocking=False):
         abort(409)
-    threading.Thread(target=_update_locked, daemon=True).start()
+    try:
+        threading.Thread(target=_update_locked, daemon=True).start()
+    except RuntimeError:
+        _lock.release()
+        abort(503)
     return jsonify(queued=True), 202
 
 

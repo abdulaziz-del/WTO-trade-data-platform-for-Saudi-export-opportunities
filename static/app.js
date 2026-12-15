@@ -88,9 +88,16 @@ async function loadAll() {
       api("health"), api("stats"), api("opportunities" + suffix),
       api("tariffs" + suffix), api("notifications?rows=100")
     ]);
+    if (request !== generation) return;
+    if (info.cached_at !== stats.cached_at || info.cached_at !== first.cached_at ||
+        (!examples && info.cached_at !== opps.cached_at)) {
+      timer = setTimeout(loadAll, 500);
+      return;
+    }
     const rows = first.notifications;
     for (let i = 2; i <= first.pages; i++) {
       const next = await api("notifications?rows=100&page=" + i);
+      if (request !== generation) return;
       if (next.cached_at !== first.cached_at) return loadAll();
       rows.push(...next.notifications);
     }
@@ -122,6 +129,11 @@ async function loadAll() {
   } catch (error) {
     if (request !== generation) return;
     put("notice", error.message);
+    notifications = [];
+    filtered = [];
+    for (const id of ["m-notifs","m-open","m-opps","markets","opp-badge","notif-badge"]) put(id, "—");
+    for (const id of ["dash-notifs","notif-list","dash-opps","opp-list"]) put(id, "تعذّر تحميل البيانات");
+    byId("notif-pager").style.display = "none";
     status({source:"failed", notifications:"—", opportunities:"—"});
   }
 }
