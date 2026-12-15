@@ -1,0 +1,48 @@
+# Priority 1B – WTO data and PostgreSQL
+
+This draft builds on PR #1. It does not merge or deploy either stage. No production database was accessed. The local tests use synthetic inputs in disposable databases only. No observations from WTO have been retrieved or verified here.
+
+## Source register
+
+[WTO API portal](https://apiportal.wto.org/apis) is the catalog supplied by the owner. The active cloud policy blocked outbound requests before provider verification. The two candidate API paths below come from the existing repository. Neither product availability, schema, authentication, publication rights, subscription limits, update frequency nor history coverage has been confirmed against the portal. Do not enable publication until these are checked. There is no assumption of a free license.
+
+|Source|Purpose|Implementation and limits|
+|---|---|---|
+|ePing, /eping/notifications/search|SPS/TBT notifications|HTTPS with WTO_API_KEY in subscription header, no redirects. Up to six 50-row pages per live run. Hourly polling, five-minute retry on failure. No guarantee of newest-first ordering or exhaustive coverage. Backfill uses explicit date windows.|
+|TimeSeries, /timeseries/v1/data|Saudi indicator observations|Operator-requested sample of up to 100 requested rows, reporting economy 682. Requires ENABLE_WTO_SERIES=1, PostgreSQL, key and approved indicator. Limited results only. The separate legacy tariff proxy stays off by default and is not used for the dashboard.|
+
+Before live testing, allow apiportal.wto.org and api.wto.org over HTTPS. Bind WTO_API_KEY securely to api.wto.org only. Check the actual operation definitions, required product subscriptions, data terms and quotas. Use a private staging instance. Compare a small official sample by symbol, date, member, revision, deadline, indicator, reporter, partner, product, period, unit and observation value. Validate source links, nomenclature and pagination before treating any data as reliable. A successful HTTP response alone does not validate trade data. No QRS or additional product is assumed.
+
+## Setup
+
+Use Python 3.12 with requirements.txt and PostgreSQL (tested on 16 locally). Keep one Gunicorn worker. When DATABASE_URL is absent the 1A in-memory mode remains available. It has no persistence. In database mode use a private socket or a TLS connection with verified identity. Configure the database URL outside version control. Use separate migration and application identities. Do not use a production database for development.
+
+1. In a new development database run `python -m flask --app app migrate`. The command serializes migrations with an advisory lock, checks previously applied file hashes and applies pending SQL transactionally. No automatic schema change on web startup. Migration 001 adds source, run, version, membership, credential and access audit tables. Migration 002 preserves document order within each run.
+2. Provision high-entropy operator tokens locally with `python -m flask --app app operator NAME ROLE`. Supply a unique randomly generated token of at least 32 characters through the hidden prompt. SHA-256 digests only are stored. Running the command again rotates the token. Use `python -m flask --app app revoke NAME` to disable it. These administrative commands require a trusted database identity. Restrict the web identity to schema usage, reading source and role records, inserting audit records, reading/inserting versions and membership, reading/inserting/updating runs and necessary sequence access. Do not grant schema or account administration to the server.
+3. The analyst role permits AI routes, operator permits refresh, diagnostics and series imports, and admin permits both. Authorization uses bearer tokens, and database mode ignores the old OPERATOR_TOKEN. Use private HTTPS. AI remains subject to separate transfer and cost approval. Public access is limited to public data use cases. This is an interim service credential model, not full exporter accounts, OIDC or government identity management. Do not ingest restricted material.
+4. Start with `gunicorn app:app --bind 127.0.0.1:3000 --workers 1 --config gunicorn.conf.py`. Check /api/health, /api/ready and /api/sources. SQL mode restores the last successful live snapshot as stale until a refresh succeeds. A failed database readiness probe returns 503. Liveness alone does not demonstrate storage or WTO availability.
+
+## Data contracts and operation
+
+- GET /api/sources returns portal and candidate paths, persistence mode, latest 30 attempts and the latest imported series sample. The Arabic settings panel displays these. POST /api/wto/series accepts JSON fields indicator and year. It requires approved access. Unknown Dataset shape, wrong reporter, indicator or year, missing units, non-finite values and conflicting dimensional keys fail closed. Series samples are not ranked or treated as verified tariff values.
+- GET /api/notifications/history?id=DOCUMENT_ID returns up to 100 sightings with source URL, run ID, SHA-256 checksum and parsed record. The interface links to this history from stored notices and leads. Historical parsing uses current deadline rules. Original JSON objects are retained in the database. Hashes cover sorted compact JSON for each observation, not raw transport bytes.
+- `python -m flask --app app backfill YYYY-MM-DD YYYY-MM-DD` archives up to 31 inclusive days and 100 pages per request. Date mismatches and over-limit windows fail. Historical runs never replace the live snapshot. Review quotas before bulk requests. Split larger intervals and validate counts. Live polling repeats the bounded request and writes only new content versions. It is not a provider cursor or full historical synchronization.
+- Rows are versioned by source, logical key and payload hash. Each successful run records membership and order in the same transaction. Failed runs cannot replace the last good snapshot. An interrupted process can leave a running row. Inspect worker logs and confirm the process has terminated before reconciling such attempts. Monitor repeated failures, limited coverage, old timestamps and storage growth. Alerts, retention policy, encrypted scheduled backups and source-specific watermark support remain open.
+
+## Verification, recovery and rollback
+
+Use a disposable local PostgreSQL cluster with PGHOST set to its private Unix socket directory, PostgreSQL tools on PATH, and a role allowed to create test databases. Run `sh tests/postgres.sh` with BROWSER_PYTHON pointing to the interpreter with Playwright for the browser restore check. It creates two random databases, uses test-only provider mocks, applies migrations twice, runs 19 tests, dumps to a private temporary file, restores to the second database, compares ordered membership and payloads, and optionally starts isolated Gunicorn for Chromium. Test artifacts remain in the disposable environment. Run `sh tests/browser.sh` separately for the in-memory responsive suite.
+
+For any later authorized rollout record a pre-change backup with pg_dump -Fc, secure it with encryption and restricted access, test pg_restore --exit-on-error into a separate empty database and compare data, permissions and health before cutover. Production migrations require a separate approval. Roll back by stopping the new worker and reverting to the prior release and configuration. Keep new tables intact for investigation. Do not silently fall back to shared operator access or erase imported history. Restore from the prior backup to an isolated instance if necessary. No destructive down migration included.
+
+## Progress matrix
+
+|Module|Existing status|Issue|Change|Implementation status|Test results|Remaining limitations|
+|---|---|---|---|---|---|---|
+|PostgreSQL|Process memory|Restart loss|Migrations and atomic snapshots|Tested — Passed|Local persistence, outage and rollback|Local only|
+|WTO ePing|Bounded polling|No history|Versioning, backfill, stale recovery|Requires External Access|Fixture tests passed|Portal, key, contract and rights|
+|TimeSeries|Disabled tariff proxy|No durable observations|Guarded Saudi samples|Requires External Access|Fixture checks passed|Indicator and live schema validation|
+|Access|Shared gate|No distinct scopes|Hashed scoped tokens and authorization audit|Tested — Passed|Scope and revocation checks|No full user identity or production security review|
+|Recovery|None|No drill|Dump and restore comparison|Tested — Passed|Restored browser history and sample|No hosted backup plan activated|
+|Arabic interface|No source history|No provenance view|Settings and version details|Tested — Passed|Three widths and restored mobile workflow|Fixture data only|
+|Release and priority 2|Pending|Source gates outstanding|Separate review|Requires User Approval|No deployment|No production authorization|
