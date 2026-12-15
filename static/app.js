@@ -45,7 +45,7 @@ async function api(path, body) {
     throw Error("تعذّر الاتصال بالخادم");
   }
   if (!response.ok) {
-    const errors = {400:"تحقق من المدخلات",401:"رمز المشغّل غير صالح",409:"التحديث قيد التنفيذ",
+    const errors = {400:"تحقق من المدخلات",401:"رمز المشغّل غير صالح",403:"لا توجد صلاحية لهذا الإجراء",409:"التحديث قيد التنفيذ",
       429:"انتظر قليلاً قبل إعادة المحاولة",502:"تعذّر الاتصال بالمصدر",503:"الخدمة غير مهيأة أو غير متاحة"};
     throw Error(errors[response.status] || "تعذّر إتمام الطلب");
   }
@@ -62,6 +62,7 @@ function status(info) {
 }
 
 async function checkHealth() {
+  await loadSources();
   try { status(await api("health")); }
   catch (error) { put("health-info", error.message); }
 }
@@ -192,6 +193,25 @@ function detail(item, opp) {
     for (const doc of item.docs || []) link(panel, doc.name, doc.url);
     link(panel, "ePing", item.epingLink);
   }
+  if (item.runId) {
+    panel.append(element("p", "ePing · دفعة " + item.runId + " · " + new Date(item.retrievedAt).toLocaleString("ar")));
+    const history = element("button", "سجل الإصدارات والمصدر", "btn btn-secondary");
+    const versions = element("div", "");
+    history.onclick = async () => {
+      try {
+        const key = opp ? item.source : item.id;
+        const data = await api("notifications/history?id=" + encodeURIComponent(key));
+        versions.replaceChildren();
+        for (const v of data.versions) {
+          const details = element("details", "");
+          details.append(element("summary", v.finished + " · " + v.record.title));
+          details.append(element("p", [v.record.symbol, v.record.member, v.record.commentDeadline, v.endpoint, "SHA-256 " + v.checksum].join("\n")));
+          versions.append(details);
+        }
+      } catch (error) { versions.textContent = error.message; }
+    };
+    panel.append(history, versions);
+  }
   const output = element("div", "", "ai-output");
   const analyze = element("button", "تحليل خارجي بالذكاء الاصطناعي", "btn btn-ai");
   analyze.onclick = async () => {
@@ -284,3 +304,42 @@ byId("notif-prev").onclick = () => paginate(-1);
 byId("notif-next").onclick = () => paginate(1);
 byId("examples").onchange = loadAll;
 loadAll();
+
+function addRow(id, cells) {
+  const row = byId(id).insertRow();
+  for (const entry of cells) row.insertCell().textContent = entry ?? "—";
+}
+
+async function loadSources() {
+  const labels = {...sources, running:"قيد التنفيذ", history:"تاريخي", live:"دوري", query:"استعلام"};
+  byId("series-fetch").disabled = true;
+  byId("source-runs").replaceChildren();
+  byId("series-data").replaceChildren();
+  try {
+    const data = await api("sources");
+    put("storage-status", data.storage === "memory" ? "تخزين مؤقت فقط" : "PostgreSQL · آخر ٣٠ محاولة");
+    for (const run of data.runs) {
+      addRow("source-runs", [run.id, run.source, labels[run.scope], new Date(run.started).toLocaleString("ar"),
+        labels[run.state], run.count, run.new_versions]);
+    }
+    byId("series-fetch").disabled = !data.series_enabled;
+    const rows = data.series || [];
+    put("series-info", rows.length ? "دفعة " + rows[0].id + " · " + rows[0].finished :
+      data.series_enabled ? "لم تُستورد أي سلسلة بعد" : "الاستيراد غير مفعّل");
+    for (const {payload:r} of rows) {
+      addRow("series-data", [r.IndicatorCode, r.Year, r.Partner || r.PartnerCode,
+        r.ProductOrSector || r.ProductOrSectorCode, r.Value, r.Unit]);
+    }
+  } catch (error) { put("storage-status", error.message); }
+}
+
+byId("series-fetch").onclick = async () => {
+  byId("series-fetch").disabled = true;
+  try {
+    await api("wto/series", {indicator:value("indicator"),year:value("series-year")});
+    await loadSources();
+  } catch (error) {
+    put("series-info", error.message);
+    byId("series-fetch").disabled = false;
+  }
+};

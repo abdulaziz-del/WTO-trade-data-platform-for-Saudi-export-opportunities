@@ -64,8 +64,8 @@ def publish(run, rows, state):
                 cur.executemany("""INSERT INTO trade.versions(source,identity_key,checksum,payload)
                                     VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING""", versions)
                 added = cur.rowcount
-                cur.executemany("INSERT INTO trade.members VALUES (%s,%s,%s,%s)",
-                                [(run, *v[:3]) for v in versions])
+                cur.executemany("INSERT INTO trade.members VALUES (%s,%s,%s,%s,%s)",
+                                [(run, *v[:3], i) for i, v in enumerate(versions)])
         finished, = db.execute("""UPDATE trade.runs SET state=%s,count=%s,new_versions=%s,
                                  finished=clock_timestamp() WHERE id=%s RETURNING finished""",
                                (state, len(rows), added, run)).fetchone()
@@ -81,7 +81,7 @@ def latest():
             return None
         run, state, at, size = result
         rows = db.execute("""SELECT payload FROM trade.members JOIN trade.versions
-                           USING(source,identity_key,checksum) WHERE run_id=%s""", (run,)).fetchall()
+                           USING(source,identity_key,checksum) WHERE run_id=%s ORDER BY ordinal,identity_key""", (run,)).fetchall()
         if size != len(rows):
             raise ValueError("invalid stored snapshot")
         return run, state, at.timestamp(), [row[0] for row in rows]
@@ -123,3 +123,16 @@ def set_operator(name, role, token):
         db.execute("""INSERT INTO trade.operators(name,role,digest) VALUES (%s,%s,%s)
             ON CONFLICT(name) DO UPDATE SET role=excluded.role,digest=excluded.digest,active=true""",
                    (name, role, sha256(token.encode()).hexdigest()))
+
+
+def last_series():
+    with connect() as db:
+        with db.cursor(row_factory=psycopg.rows.dict_row) as cur:
+            cur.execute("""SELECT r.id,r.finished,v.payload FROM trade.runs r
+                JOIN trade.members m ON m.run_id=r.id
+                JOIN trade.versions v ON (v.source,v.identity_key,v.checksum) =
+                                         (m.source,m.identity_key,m.checksum)
+                WHERE r.id=(SELECT max(id) FROM trade.runs
+                            WHERE source='timeseries' AND state='limited')
+                ORDER BY m.ordinal""")
+            return cur.fetchall()

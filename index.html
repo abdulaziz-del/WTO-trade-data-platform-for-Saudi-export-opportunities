@@ -351,8 +351,8 @@ select option{background:var(--bg4)}
         <div class="card">
           <div class="card-header"><div class="card-title">⚙️ إعدادات المنصة</div></div>
           <div style="display:flex;flex-direction:column;gap:14px;max-width:500px">
-            <p>تُدار مفاتيح الخدمات على الخادم فقط. <a href="https://apiportal.wto.org">بوابة WTO</a> · <a href="https://console.anthropic.com">Anthropic</a></p>
-            <label>رمز المشغّل للتحديث والتحليل فقط
+            <p>تُدار مفاتيح الخدمات على الخادم فقط. <a href="https://apiportal.wto.org/apis">بوابة WTO</a> · <a href="https://console.anthropic.com">Anthropic</a></p>
+            <label>رمز الوصول حسب الصلاحية
               <input type="password" id="operator" autocomplete="off" placeholder="لا تُدخل مفتاح أي خدمة">
             </label>
             <p>لا ترسل أي بيانات خاصة أو مقيّدة للتحليل الخارجي.</p>
@@ -363,6 +363,31 @@ select option{background:var(--bg4)}
             </div>
           </div>
         </div>
+        <section class="card" id="source-panel">
+          <h3>مصادر البيانات وسجل المزامنة</h3>
+          <p><a href="https://apiportal.wto.org/apis">دليل واجهات منظمة التجارة العالمية</a></p>
+          <p id="storage-status" role="status"></p>
+          <div style="overflow:auto;max-height:280px">
+            <table class="tbl">
+              <thead><tr><th>الدفعة</th><th>المصدر</th><th>النطاق</th><th>البداية</th><th>الحالة</th><th>السجلات</th><th>إصدارات جديدة</th></tr></thead>
+              <tbody id="source-runs"></tbody>
+            </table>
+          </div>
+          <h3>السلاسل الزمنية للسعودية · WTO Time Series</h3>
+          <p>عينة محدودة من آخر استيراد ناجح. تتطلب مراجعة الوحدات والتغطية قبل الاستخدام.</p>
+          <div class="filters">
+            <input id="indicator" placeholder="رمز المؤشر من دليل المنظمة" dir="ltr">
+            <input id="series-year" type="number" placeholder="السنة">
+            <button class="btn btn-secondary" id="series-fetch" disabled>استيراد للمشغّل</button>
+          </div>
+          <p id="series-info" role="status"></p>
+          <div style="overflow:auto;max-height:300px">
+            <table class="tbl">
+              <thead><tr><th>المؤشر</th><th>السنة</th><th>الشريك</th><th>المنتج</th><th>القيمة</th><th>الوحدة</th></tr></thead>
+              <tbody id="series-data"></tbody>
+            </table>
+          </div>
+        </section>
       </div>
 
     </div><!-- /content -->
