@@ -6,26 +6,93 @@ import re
 import requests
 from datetime import datetime
 from flask import Flask, jsonify, request
-from flask_cors import CORS
+from flask import abort, send_from_directory
+from werkzeug.exceptions import HTTPException
+from datetime import timezone, date
+import secrets
+import math
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("wto-platform")
 
-app  = Flask(__name__, static_folder=".", static_url_path="")
-CORS(app)
+app = Flask(__name__, static_folder="static")
+app.config["MAX_CONTENT_LENGTH"] = 32768
+OPERATOR_TOKEN = os.getenv("OPERATOR_TOKEN", "")
+_last_call = {}
+
+
+@app.errorhandler(HTTPException)
+def http_error(error):
+    return jsonify(error=error.name), error.code
+
+
+@app.after_request
+def secure(response):
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "base-uri 'none'; frame-ancestors 'none'; object-src 'none'"
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.before_request
+def guard():
+    ai = request.endpoint in {"translate", "analyze", "analyze_opportunity"}
+    if ai or request.endpoint in {"force_refresh", "test"}:
+        if not OPERATOR_TOKEN:
+            abort(503)
+        supplied = request.headers.get("Authorization", "")
+        if not secrets.compare_digest(supplied.encode(), ("Bearer " + OPERATOR_TOKEN).encode()):
+            abort(401)
+    if ai:
+        if not CLAUDE_KEY:
+            abort(503)
+        body = request.get_json()
+        if not isinstance(body, dict) or not body:
+            abort(400)
+        for key in ("title", "symbol", "member", "type", "commentDeadline", "country",
+                    "hs", "agreement", "text"):
+            if not isinstance(body.get(key, ""), str):
+                abort(400)
+        products = body.get("products", [])
+        if not isinstance(products, list) or not all(isinstance(x, str) for x in products):
+            abort(400)
+        required = "text" if request.endpoint == "translate" else "title"
+        if not body.get(required, "").strip():
+            abort(400)
+    if ai or request.endpoint in {"force_refresh", "test", "tariffs_live", "wto_live_search"}:
+        bucket = "ai" if ai else request.endpoint
+        now = time.monotonic()
+        if now - _last_call.get(bucket, -100) < (30 if bucket == "force_refresh" else 2):
+            abort(429)
+        _last_call[bucket] = now
+
+
+def number(name, default, maximum=1000000):
+    try:
+        value = int(request.args.get(name, default))
+    except ValueError:
+        abort(400)
+    if not 1 <= value <= maximum:
+        abort(400)
+    return value
+
 
 WTO_KEY    = os.getenv("WTO_API_KEY", "")
 CLAUDE_KEY = os.getenv("CLAUDE_API_KEY", "")
 CACHE_TTL  = 3600
-_cache     = {"notifications": [], "opportunities": [], "at": 0}
+_cache     = {"notifications": [], "opportunities": [], "at": 0, "state": "starting"}
 _lock      = threading.Lock()
 
 # ── Saudi key HS codes ──────────────────────────────────────────────────
 SAUDI_HS = {
     "270900": "نفط خام",
-    "290110": "إيثيلين",
+    "290110": "290110",
     "290120": "بروبيلين",
-    "310210": "نترات الأمونيوم",
+    "310210": "310210",
     "390110": "بولي إيثيلين",
     "760110": "ألمنيوم",
     "080410": "تمور",
@@ -46,26 +113,32 @@ WTO_AGREEMENTS = {
 #  DATA FETCHING
 # ════════════════════════════════════════════════════════════════
 
-def cache_fresh():
-    return (time.time() - _cache["at"]) < CACHE_TTL and bool(_cache["notifications"])
+def source_state(snapshot):
+    if snapshot["state"] == "current" and time.time() - snapshot["at"] >= CACHE_TTL:
+        return "stale"
+    return snapshot["state"]
+
+
+def timestamp(at):
+    return datetime.fromtimestamp(at, timezone.utc).isoformat() if at else None
 
 
 def extract_rows(d):
     if isinstance(d, list):
         return d
     if not isinstance(d, dict):
-        return []
+        raise ValueError("invalid response")
     for key in ["items", "notifications", "rows", "data", "results", "content"]:
         val = d.get(key)
         if isinstance(val, list):
             return val
-    return []
+    raise ValueError("missing rows")
 
 
 def parse_notification(it):
     sym    = (it.get("documentSymbol") or it.get("symbol") or "").strip()
     area   = it.get("area", "")
-    ntype  = "SPS" if (area == "SPS" or "/SPS/" in sym) else "TBT"
+    ntype  = "SPS" if (area == "SPS" or "/SPS/" in sym) else ("TBT" if area == "TBT" or "/TBT/" in sym else "unknown")
 
     title_en = (it.get("titlePlain") or it.get("title") or it.get("titleEnglish") or sym or "").strip()
     if "<" in title_en:
@@ -79,7 +152,14 @@ def parse_notification(it):
 
     date_raw = it.get("distributionDate") or ""
     dead_raw = it.get("commentDeadlineDate") or ""
-    is_open  = bool(dead_raw) or bool(it.get("isOpenForComments"))
+    status = "غير معروف"
+    flag = it.get("isOpenForComments")
+    try:
+        expired = date.fromisoformat(dead_raw[:10]) < datetime.now(timezone.utc).date()
+        status = "منتهي" if expired or flag is False else "مفتوح للتعليق"
+    except ValueError:
+        if not dead_raw and isinstance(flag, bool):
+            status = "مفتوح للتعليق" if flag else "منتهي"
 
     doc_link = it.get("notifiedDocumentLink") or ""
     dol_link = it.get("dolLink") or ""
@@ -116,7 +196,7 @@ def parse_notification(it):
         "type":            ntype,
         "title":           title_en,
         "titleAr":         "",
-        "status":          "مفتوح للتعليق" if is_open else "منتهي",
+        "status":          status,
         "products":        prods,
         "commentDeadline": dead_raw[:10] if len(dead_raw) >= 10 else "",
         "docs":            docs,
@@ -125,68 +205,50 @@ def parse_notification(it):
     }
 
 
-def fetch_notifications():
+EPING_URL = "https://api.wto.org/eping/notifications/search"
+
+
+def wto_get(url, params):
     if not WTO_KEY:
-        log.warning("No WTO_API_KEY — using empty data")
-        return []
-    headers  = {"Ocp-Apim-Subscription-Key": WTO_KEY, "Accept": "application/json"}
-    all_data = []
-    for pg in range(1, 7):
-        try:
-            r = requests.get(
-                "https://api.wto.org/eping/notifications/search",
-                headers=headers,
-                params={"page": pg, "pageSize": 50, "language": 1},
-                timeout=25
-            )
-            if r.status_code != 200:
-                break
-            d    = r.json()
-            rows = extract_rows(d)
-            if not rows:
-                break
-            all_data.extend([parse_notification(it) for it in rows])
-            total = d.get("totalCount", d.get("total", 0)) if isinstance(d, dict) else 0
-            if total and len(all_data) >= total:
-                break
-            time.sleep(0.4)
-        except Exception as e:
-            log.error("Fetch error pg %d: %s", pg, e)
-            break
-    return all_data
+        raise ValueError("missing configuration")
+    response = requests.get(url, headers={"Ocp-Apim-Subscription-Key": WTO_KEY,
+                                         "Accept": "application/json"},
+                            params=params, timeout=15, allow_redirects=False)
+    if response.status_code != 200:
+        raise ValueError("source unavailable")
+    return response.json()
+
+
+def fetch_notifications():
+    records = {}
+    for page in range(1, 7):
+        data = wto_get(EPING_URL, {"page": page, "pageSize": 50, "language": 1})
+        rows = extract_rows(data)
+        total = data.get("totalCount", data.get("total")) if isinstance(data, dict) else None
+        for item in rows:
+            record = parse_notification(item)
+            if not record["id"]:
+                raise ValueError("missing identity")
+            records[record["id"]] = record
+        if total is not None and len(records) >= int(total):
+            return list(records.values()), "current"
+        if not rows or (total is None and len(rows) < 50):
+            if total is not None:
+                raise ValueError("incomplete response")
+            return list(records.values()), "current"
+    return list(records.values()), "limited"
 
 
 def fetch_tariffs(hs_codes, reporter="156"):
-    """Fetch MFN tariffs from WTO TimeSeries API."""
-    if not WTO_KEY:
-        return {}
-    try:
-        headers = {"Ocp-Apim-Subscription-Key": WTO_KEY, "Accept": "application/json"}
-        r = requests.get(
-            "http://api.wto.org/timeseries/v1/data",
-            headers=headers,
-            params={
-                "i":   "TRF_0010",
-                "r":   reporter,
-                "p":   SAUDI_REPORTER,
-                "ps":  "2023",
-                "spc": ",".join(hs_codes),
-                "fmt": "json",
-                "max": 100,
-            },
-            timeout=20
-        )
-        if r.status_code == 200:
-            return r.json()
-    except Exception as e:
-        log.warning("Tariff fetch error: %s", e)
-    return {}
+    return wto_get("https://api.wto.org/timeseries/v1/data", {
+        "i": "TRF_0010", "r": reporter, "p": SAUDI_REPORTER,
+        "ps": "2023", "spc": ",".join(hs_codes), "fmt": "json", "max": 100,
+    })
 
 
-def build_opportunities(notifications):
-    """Generate export opportunities from notification data."""
-    opportunities = []
-    # Static high-value Saudi opportunities
+def legacy_examples():
+
+    # Retained only for the explicit unverified example view.
     static_opps = [
         {"id": "opp-1", "title": "بتروكيماويات → الصين",     "titleEn": "Petrochemicals → China",  "hs": "290110", "country": "الصين",           "score": 92, "priority": "حرج",    "agreement": "TBT م.2",    "type": "وصول للسوق"},
         {"id": "opp-2", "title": "أسمدة → الهند",            "titleEn": "Fertilizers → India",     "hs": "310210", "country": "الهند",           "score": 87, "priority": "عالي",   "agreement": "GATT م.II",  "type": "خفض تعريفة"},
@@ -196,83 +258,78 @@ def build_opportunities(notifications):
         {"id": "opp-6", "title": "أدوية → الولايات المتحدة","titleEn": "Pharma → USA",            "hs": "300490", "country": "الولايات المتحدة","score": 78, "priority": "عالي",   "agreement": "TRIPS م.27", "type": "سوق جديد"},
         {"id": "opp-7", "title": "نفط خام → اليابان",        "titleEn": "Crude Oil → Japan",       "hs": "270900", "country": "اليابان",         "score": 88, "priority": "عالي",   "agreement": "GATT م.I",   "type": "وصول للسوق"},
     ]
-    # Add notification-derived opportunities
-    for n in notifications[:10]:
-        if n.get("saudiMatch") and n.get("status") == "مفتوح للتعليق":
-            for sm in n["saudiMatch"][:1]:
-                opportunities.append({
-                    "id":        "notif-" + n["id"],
-                    "title":     "فرصة من إشعار: " + n["title"][:60],
-                    "titleEn":   n["title"][:60],
-                    "hs":        sm["hs"],
-                    "country":   n["member"],
-                    "score":     60,
-                    "priority":  "متوسط",
-                    "agreement": n["type"] + " م.2",
-                    "type":      "تغيير تنظيمي",
-                    "source":    n["symbol"],
-                })
-    return static_opps + opportunities
+    return [dict(row, verified=False, example=True) for row in static_opps]
 
 
-def refresh(force=False):
-    if not force and cache_fresh():
-        return
-    with _lock:
-        if not force and cache_fresh():
-            return
-        notifs = fetch_notifications()
-        if notifs:
-            notifs.sort(key=lambda x: x.get("date", ""), reverse=True)
-        opps = build_opportunities(notifs)
-        _cache["notifications"] = notifs
-        _cache["opportunities"] = opps
-        _cache["at"] = time.time()
-        log.info("Cache refreshed: %d notifications, %d opportunities", len(notifs), len(opps))
+def build_opportunities(notifications):
+    # A product match is only a lead. No score or legal conclusion without evidence.
+    return [
+        dict(id=f"{n['id']}-{match['hs']}", title=n["title"], hs=match["hs"],
+             country=n["member"], source=n["symbol"], score=None, priority=None,
+             agreement="", type="تغيير تنظيمي", verified=False)
+        for n in notifications if n["status"] == "مفتوح للتعليق"
+        for match in n["saudiMatch"]
+    ]
+
+
+def refresh():
+    if not _lock.acquire(blocking=False):
+        return False
+    return _update_locked()
+
+
+def _update_locked():
+    global _cache
+    try:
+        if not WTO_KEY:
+            _cache = dict(_cache, state="unconfigured")
+            return False
+        records, state = fetch_notifications()
+        records.sort(key=lambda row: row["date"], reverse=True)
+        _cache = dict(notifications=records, opportunities=build_opportunities(records),
+                      at=time.time(), state=state)
+        return True
+    except Exception:
+        log.warning("WTO update failed; retained last successful snapshot")
+        _cache = dict(_cache, state="stale" if _cache["at"] else "failed")
+        return False
+    finally:
+        _lock.release()
 
 
 def startup():
-    def _run():
-        time.sleep(2)
-        refresh(force=True)
-        RENDER_URL = os.getenv("RENDER_EXTERNAL_URL", "")
+    def run():
         while True:
-            time.sleep(840)
-            try:
-                if RENDER_URL:
-                    requests.get(RENDER_URL + "/api/refresh", timeout=10)
-                if (time.time() - _cache["at"]) >= CACHE_TTL:
-                    refresh()
-            except Exception as e:
-                log.error("BG error: %s", e)
-    threading.Thread(target=_run, daemon=True, name="wto-bg").start()
+            ok = refresh()
+            time.sleep(CACHE_TTL if ok else 300)
+    threading.Thread(target=run, daemon=True, name="wto-bg").start()
 
-
-# ════════════════════════════════════════════════════════════════
-#  ROUTES
-# ════════════════════════════════════════════════════════════════
 
 @app.route("/")
 def index():
-    return app.send_static_file("index.html")
+    return send_from_directory(app.root_path, "index.html")
 
 
 @app.route("/api/health")
 def health():
-    return jsonify({
-        "status": "ok",
-        "notifications": len(_cache["notifications"]),
-        "opportunities": len(_cache["opportunities"]),
-        "wto_key": bool(WTO_KEY),
-        "claude_key": bool(CLAUDE_KEY),
-        "cached_at": datetime.fromtimestamp(_cache["at"]).isoformat() if _cache["at"] else None,
-    })
+    snapshot = _cache
+    return jsonify(status="ok", source=source_state(snapshot), refreshing=_lock.locked(),
+                   notifications=len(snapshot["notifications"]),
+                   opportunities=len(snapshot["opportunities"]),
+                   cached_at=timestamp(snapshot["at"]))
+
+
+@app.route("/api/ready")
+def ready():
+    state = source_state(_cache)
+    return jsonify(source=state), 200 if state == "current" else 503
 
 
 @app.route("/api/stats")
 def stats():
-    n = _cache["notifications"]
-    o = _cache["opportunities"]
+    snapshot = _cache
+    n = snapshot["notifications"]
+    o = snapshot["opportunities"]
     return jsonify({
         "total_notifications": len(n),
         "sps":  sum(1 for x in n if x["type"] == "SPS"),
@@ -286,16 +343,21 @@ def stats():
 
 @app.route("/api/notifications")
 def get_notifications():
-    if request.args.get("refresh") == "1":
-        refresh(force=True)
-    data = list(_cache["notifications"])
+    if request.args.get("refresh"):
+        abort(400)
+    snapshot = _cache
+    data = snapshot["notifications"]
+
     t    = request.args.get("type", "").upper()
     st   = request.args.get("status", "")
     kw   = request.args.get("keyword", "").lower()
     mc   = request.args.get("member", "").lower()
-    pg   = max(1, int(request.args.get("page", 1)))
-    rw   = min(100, int(request.args.get("rows", 50)))
-    if t in ("SPS", "TBT"):
+    pg = number("page", 1)
+    rw = min(100, number("rows", 50))
+
+    if t and t not in ("SPS", "TBT") or st and st != "open":
+        abort(400)
+    if t:
         data = [n for n in data if n["type"] == t]
     if st == "open":
         data = [n for n in data if n["status"] == "مفتوح للتعليق"]
@@ -310,30 +372,38 @@ def get_notifications():
         "total": total,
         "page":  pg,
         "pages": max(1, (total + rw - 1) // rw),
-        "cached_at": datetime.fromtimestamp(_cache["at"]).isoformat() if _cache["at"] else None,
+        "cached_at": timestamp(snapshot["at"]),
     })
 
 
 @app.route("/api/opportunities")
 def get_opportunities():
-    data    = list(_cache["opportunities"])
+    data = legacy_examples() if request.args.get("examples") == "1" else list(_cache["opportunities"])
     country = request.args.get("country", "").lower()
     ptype   = request.args.get("type", "").lower()
-    min_sc  = float(request.args.get("min_score", 0))
+    try:
+        min_sc = float(request.args.get("min_score", 0))
+    except ValueError:
+        abort(400)
+    if not math.isfinite(min_sc) or not 0 <= min_sc <= 100:
+        abort(400)
+
     if country:
         data = [o for o in data if country in o.get("country", "").lower()]
     if ptype:
         data = [o for o in data if ptype in o.get("type", "").lower()]
     if min_sc:
-        data = [o for o in data if o.get("score", 0) >= min_sc]
-    data.sort(key=lambda x: x.get("score", 0), reverse=True)
+        data = [o for o in data if o.get("score") is not None and o["score"] >= min_sc]
+    data.sort(key=lambda x: x.get("score") or 0, reverse=True)
     return jsonify({"opportunities": data, "total": len(data)})
 
 
 @app.route("/api/tariffs")
 def get_tariffs():
-    """Static tariff table for Saudi key products in major markets."""
+    if request.args.get("examples") != "1":
+        return jsonify(tariffs=[], verified=False, source="unavailable")
     return jsonify({
+        "verified": False, "example": True, "year": 2023,
         "tariffs": [
             {"hs": "270900", "product": "نفط خام",      "china": 0.0,  "india": 0.0,  "eu": 0.0,  "usa": 0.0,  "japan": 0.0},
             {"hs": "290110", "product": "إيثيلين",       "china": 2.0,  "india": 7.5,  "eu": 3.2,  "usa": 0.0,  "japan": 1.0},
@@ -346,16 +416,18 @@ def get_tariffs():
     })
 
 
-@app.route("/api/refresh", methods=["GET", "POST"])
+@app.post("/api/refresh")
 def force_refresh():
-    refresh(force=True)
-    return jsonify({"ok": True, "notifications": len(_cache["notifications"]), "opportunities": len(_cache["opportunities"])})
+    if not WTO_KEY:
+        abort(503)
+    if not _lock.acquire(blocking=False):
+        abort(409)
+    threading.Thread(target=_update_locked, daemon=True).start()
+    return jsonify(queued=True), 202
 
 
 @app.route("/api/analyze", methods=["POST"])
 def analyze():
-    if not CLAUDE_KEY:
-        return jsonify({"error": "No Claude API key", "analysis": ""})
     try:
         n     = request.get_json() or {}
         ntype = n.get("type", "TBT")
@@ -371,8 +443,8 @@ def analyze():
             "4-5 جمل عن جوهر الإشعار وأهميته",
             "",
             "=== التحليل القانوني ===",
-            "الأساس في اتفاقية " + ("SPS المادة 5" if ntype == "SPS" else "TBT المادة 2"),
-            "التوافق مع معايير " + ("Codex/OIE/IPPC" if ntype == "SPS" else "ISO/IEC"),
+            "لا تفترض انطباق مادة محددة دون نص موثق. اذكر حدود المعلومات المتاحة.",
+            "ما المعايير التي يلزم التحقق منها؟",
             "الأثر على صادرات المملكة العربية السعودية",
             "",
             "=== التوصيات ===",
@@ -384,19 +456,17 @@ def analyze():
             headers={"x-api-key": CLAUDE_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
             json={"model": "claude-sonnet-4-20250514", "max_tokens": 1200,
                   "messages": [{"role": "user", "content": "\n".join(prompt_lines)}]},
-            timeout=45
+            allow_redirects=False, timeout=45
         )
         if r.status_code == 200:
             return jsonify({"analysis": r.json()["content"][0]["text"].strip()})
-        return jsonify({"analysis": "", "error": r.text[:300]})
-    except Exception as e:
-        return jsonify({"error": str(e), "analysis": ""})
+        abort(502)
+    except (requests.RequestException, ValueError, KeyError, IndexError, AttributeError, TypeError):
+        abort(502)
 
 
 @app.route("/api/analyze-opportunity", methods=["POST"])
 def analyze_opportunity():
-    if not CLAUDE_KEY:
-        return jsonify({"error": "No Claude API key", "analysis": ""})
     try:
         o = request.get_json() or {}
         prompt = "\n".join([
@@ -405,8 +475,7 @@ def analyze_opportunity():
             "العنوان: " + o.get("title", ""),
             "الدولة المستهدفة: " + o.get("country", ""),
             "كود HS: " + o.get("hs", ""),
-            "درجة الفرصة: " + str(o.get("score", "")) + "/100",
-            "الأساس القانوني: " + o.get("agreement", ""),
+            "لا تفترض صحة أي تقييم أو أساس قانوني. وضح ما ينقص من الأدلة.",
             "",
             "اكتب تحليلاً يشمل:",
             "1. ملخص الفرصة وأهميتها الاقتصادية",
@@ -421,19 +490,17 @@ def analyze_opportunity():
             headers={"x-api-key": CLAUDE_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
             json={"model": "claude-sonnet-4-20250514", "max_tokens": 1500,
                   "messages": [{"role": "user", "content": prompt}]},
-            timeout=45
+            allow_redirects=False, timeout=45
         )
         if r.status_code == 200:
             return jsonify({"analysis": r.json()["content"][0]["text"].strip()})
-        return jsonify({"analysis": "", "error": r.text[:300]})
-    except Exception as e:
-        return jsonify({"error": str(e), "analysis": ""})
+        abort(502)
+    except (requests.RequestException, ValueError, KeyError, IndexError, AttributeError, TypeError):
+        abort(502)
 
 
 @app.route("/api/translate", methods=["POST"])
 def translate():
-    if not CLAUDE_KEY:
-        return jsonify({"ar": ""})
     try:
         body = request.get_json() or {}
         text = body.get("text", "")
@@ -444,66 +511,73 @@ def translate():
             headers={"x-api-key": CLAUDE_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
             json={"model": "claude-sonnet-4-20250514", "max_tokens": 200,
                   "messages": [{"role": "user", "content": "ترجم إلى العربية الفصحى فقط بدون أي نص إضافي:\n" + text}]},
-            timeout=15
+            allow_redirects=False, timeout=15
         )
         if r.status_code == 200:
             return jsonify({"ar": r.json()["content"][0]["text"].strip()})
-    except Exception as e:
-        log.error("Translate: %s", e)
-    return jsonify({"ar": ""})
+    except (requests.RequestException, ValueError, KeyError, IndexError, AttributeError, TypeError):
+        abort(502)
+    abort(502)
 
 
 @app.route("/api/wto/live-search")
 def wto_live_search():
-    """Proxy to WTO ePing API with live search."""
-    if not WTO_KEY:
-        return jsonify({"error": "No WTO API key", "notifications": []})
-    headers = {"Ocp-Apim-Subscription-Key": WTO_KEY, "Accept": "application/json"}
-    params  = {"page": request.args.get("page", 1), "pageSize": 50, "language": 1}
-    for p in ["domainIds", "documentSymbol", "distributionDateFrom", "distributionDateTo", "countryIds", "hs", "freeText"]:
-        v = request.args.get(p)
-        if v:
-            params[p] = v
+    params = {"page": number("page", 1), "pageSize": 50, "language": 1}
+    for key in ("domainIds", "documentSymbol", "distributionDateFrom", "distributionDateTo",
+                "countryIds", "hs", "freeText"):
+        value = request.args.get(key)
+        if value:
+            if len(value) > 250:
+                abort(400)
+            params[key] = value
+    start = params.get("distributionDateFrom")
+    end = params.get("distributionDateTo")
     try:
-        r = requests.get("https://api.wto.org/eping/notifications/search", headers=headers, params=params, timeout=25)
-        if r.status_code == 200:
-            d    = r.json()
-            rows = extract_rows(d)
-            return jsonify({
-                "notifications": [parse_notification(it) for it in rows],
-                "total": d.get("totalCount", len(rows)) if isinstance(d, dict) else len(rows),
-                "page":  int(params["page"]),
-            })
-        return jsonify({"error": r.text[:200], "notifications": []})
-    except Exception as e:
-        return jsonify({"error": str(e), "notifications": []})
+        for value in (start, end):
+            if value:
+                date.fromisoformat(value)
+    except ValueError:
+        abort(400)
+    if start and end and start > end:
+        abort(400)
+    if not WTO_KEY:
+        abort(503)
+    try:
+        data = wto_get(EPING_URL, params)
+        rows = [parse_notification(row) for row in extract_rows(data)]
+        total = data.get("totalCount", len(rows)) if isinstance(data, dict) else len(rows)
+        return jsonify(notifications=rows, total=total, page=params["page"])
+    except (requests.RequestException, ValueError, TypeError, AttributeError):
+        abort(502)
 
 
-@app.route("/api/wto/tariffs-live")
+@app.get("/api/wto/tariffs-live")
 def tariffs_live():
-    """Live tariff data from WTO TimeSeries."""
     reporter = request.args.get("reporter", "156")
-    hs_codes = request.args.get("hs", "290110,310210").split(",")
-    data = fetch_tariffs(hs_codes, reporter)
-    return jsonify(data)
+    codes = request.args.get("hs", "290110,310210").split(",")
+    if not re.fullmatch("[0-9]{3}", reporter) or len(codes) > 20 or not all(
+        re.fullmatch("[0-9]{2,10}", code) for code in codes
+    ):
+        abort(400)
+    if not WTO_KEY or os.getenv("ENABLE_WTO_TARIFFS") != "1":
+        abort(503)
+    try:
+        return jsonify(fetch_tariffs(codes, reporter))
+    except (requests.RequestException, ValueError):
+        abort(502)
 
 
-@app.route("/api/test")
+@app.get("/api/test")
 def test():
     if not WTO_KEY:
-        return jsonify({"ok": False, "error": "No WTO_API_KEY set"})
-    headers = {"Ocp-Apim-Subscription-Key": WTO_KEY, "Accept": "application/json"}
+        abort(503)
     try:
-        r = requests.get("https://api.wto.org/eping/notifications/search",
-                         headers=headers, params={"page": 1, "pageSize": 2, "language": 1}, timeout=15)
-        rows = extract_rows(r.json()) if r.ok else []
-        return jsonify({"ok": r.ok, "status": r.status_code, "rows": len(rows)})
-    except Exception as e:
-        return jsonify({"ok": False, "error": str(e)})
+        data = wto_get(EPING_URL, {"page": 1, "pageSize": 2, "language": 1})
+        return jsonify(ok=True, rows=len(extract_rows(data)))
+    except (requests.RequestException, ValueError):
+        abort(502)
 
-
-startup()
 
 if __name__ == "__main__":
-    port = int(os.getenv("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=False)
+    startup()
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", 5000)), debug=False)
