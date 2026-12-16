@@ -478,3 +478,6 @@ async function loadExports() {
     panel.hidden = false;
   } catch { panel.hidden = true; }
 }
+
+byId("market-summary").onclick = () => showPage("opportunities");
+api("markets").then(showMarkets).catch(() => put("market-status", "تعذّر تحميل بيانات الأسواق"));

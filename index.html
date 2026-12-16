@@ -169,6 +169,11 @@ select option{background:var(--bg4)}
 #lookup-panel pre{white-space:pre-wrap;max-height:360px;overflow:auto}
 #lookup-table{overflow:auto;max-height:360px}
 #lookup-panel .btn{margin:6px}
+#market-screen{line-height:1.8;max-width:100%;overflow-wrap:anywhere}
+#market-screen p,#market-screen .filters{margin:10px 0}
+#market-detail{white-space:pre-line}
+#market-summary{margin-bottom:14px}
+#market-links a{display:inline-block;margin:0 8px}
 </style>
 </head>
 <body>
@@ -222,6 +227,7 @@ select option{background:var(--bg4)}
 
       <!-- ══ DASHBOARD ══ -->
       <div class="page active" id="page-dashboard">
+        <button class="btn btn-secondary" id="market-summary" hidden>استكشاف الأسواق</button>
         <section class="card" id="exports-panel" hidden>
           <h3>الصادرات السلعية السعودية إلى العالم</h3>
           <p>مليار دولار أمريكي · منظمة التجارة العالمية · ITS_MTV_AX</p>
@@ -265,6 +271,27 @@ select option{background:var(--bg4)}
 
       <!-- ══ OPPORTUNITIES ══ -->
       <div class="page" id="page-opportunities">
+        <section class="card" id="market-screen">
+          <h2>استكشاف الأسواق للصادرات السعودية</h2>
+          <p id="market-status" role="status">جارٍ تحميل المقارنات…</p>
+          <p>نرشّح للبحث مجموعات ارتفعت وارداتها وبلغت ميزتها النسبية السعودية 1 فأكثر، مع استبعاد القيم الموسومة بتقديرات. المجموعات متداخلة ولا تُجمع.</p>
+          <p style="color:var(--amber)">إشارات أولية حسب SITC3. لا تثبت وجود طلب على منتج سعودي محدد. التقييم النهائي والأهلية معلّقان لحين التحقق من شروط النفاذ.</p>
+          <div id="market-controls" hidden>
+            <div class="filters">
+              <select id="market-country" aria-label="السوق"><option value="">كل الأسواق</option></select>
+              <select id="market-product" aria-label="مجموعة السلع"><option value="">كل المجموعات</option></select>
+              <select id="market-mode" aria-label="نطاق العرض"><option value="signals">المرشحة للبحث</option><option value="all">جميع المقارنات</option></select>
+              <select id="market-sort" aria-label="الترتيب"><option value="imports">الأكبر استيرادًا</option><option value="growth">الأعلى نموًا</option><option value="rca">الأعلى ميزة نسبية</option></select>
+            </div>
+            <p id="market-count" aria-live="polite"></p>
+            <div style="overflow:auto;max-height:350px">
+              <table class="tbl"><thead><tr><th>السوق والمجموعة</th><th>الواردات</th><th>النمو</th><th>RCA</th><th>الحالة</th></tr></thead><tbody id="market-results"></tbody></table>
+            </div>
+            <div class="detail-panel" id="market-detail" aria-live="polite"></div>
+            <p id="market-links">استعلامات منظمة التجارة العالمية (تحتاج إلى مفتاح) · </p>
+          </div>
+        </section>
+        <h3>إشارات الإشعارات والأمثلة الاختيارية</h3>
         <div class="filters">
           <input id="opp-search" placeholder="بحث...">
           <select id="opp-country">
@@ -420,6 +447,7 @@ select option{background:var(--bg4)}
   </div><!-- /main -->
 </div><!-- /shell -->
 
+<script src="/static/markets.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>
