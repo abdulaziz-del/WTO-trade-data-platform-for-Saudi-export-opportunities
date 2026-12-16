@@ -174,104 +174,29 @@ select option{background:var(--bg4)}
 #market-detail{white-space:pre-line}
 #market-summary{margin-bottom:14px}
 #market-links a{display:inline-block;margin:0 8px}
-</style>
-</head>
-<body>
-<div class="shell">
 
-  <!-- SIDEBAR -->
-  <div class="sidebar">
-    <div class="sidebar-brand">
-      <div class="brand-logo">🌐</div>
-      <div class="brand-name">منصة WTO</div>
-      <div class="brand-sub">فرص التصدير السعودية</div>
-    </div>
-    <button class="nav-item active" data-page="dashboard">
-      <span class="nav-icon">🏠</span> لوحة التحكم
-    </button>
-    <button class="nav-item" data-page="opportunities">
-      <span class="nav-icon">⭐</span> الفرص
-      <span class="nav-badge" id="opp-badge">—</span>
-    </button>
-    <button class="nav-item" data-page="notifications">
-      <span class="nav-icon">🔔</span> الإشعارات
-      <span class="nav-badge" id="notif-badge">—</span>
-    </button>
-    <button class="nav-item" data-page="tariffs">
-      <span class="nav-icon">📊</span> التعريفات
-    </button>
-    <button class="nav-item" data-page="search">
-      <span class="nav-icon">🔍</span> بحث WTO
-    </button>
-    <div style="flex:1"></div>
-    <button class="nav-item" data-page="settings">
-      <span class="nav-icon">⚙️</span> الإعدادات
-    </button>
-  </div>
-
-  <!-- MAIN -->
-  <div class="main">
-    <div class="topbar">
-      <div style="display:flex;align-items:center;gap:10px">
-        <div class="topbar-title" id="page-title">لوحة التحكم</div>
-      </div>
-      <div class="topbar-actions">
-        <span class="badge badge-amber" id="api-status">جاري الاتصال...</span>
-        <button class="btn btn-secondary" data-action="doRefresh">🔄 تحديث</button>
-      </div>
-    </div>
-
-    <div class="content">
-      <div id="notice" role="status"></div>
-      <label id="example-label"><input type="checkbox" id="examples">عرض أمثلة غير موثقة للفرص والتعريفات لأغراض العرض فقط</label>
-
-      <!-- ══ DASHBOARD ══ -->
-      <div class="page active" id="page-dashboard">
-        <button class="btn btn-secondary" id="market-summary" hidden>استكشاف الأسواق</button>
-        <section class="card" id="exports-panel" hidden>
-          <h3>الصادرات السلعية السعودية إلى العالم</h3>
-          <p>مليار دولار أمريكي · منظمة التجارة العالمية · ITS_MTV_AX</p>
-          <div class="metrics" id="export-values"></div>
-          <small id="export-source"></small>
-        </section>
-        <div class="metrics" id="dash-metrics">
-          <div class="metric"><div class="metric-label">الإشعارات</div><div class="metric-value" id="m-notifs">—</div><div class="metric-sub">TBT + SPS</div></div>
-          <div class="metric"><div class="metric-label">مفتوحة للتعليق</div><div class="metric-value" id="m-open">—</div><div class="metric-sub amber">تتطلب مراجعة</div></div>
-          <div class="metric"><div class="metric-label">فرص أولية</div><div class="metric-value" id="m-opps">—</div><div class="metric-sub green">للمصدرين السعوديين</div></div>
-          <div class="metric"><div class="metric-label">جهات مُخطِرة</div><div class="metric-value" id="markets">—</div><div class="metric-sub">ضمن الإشعارات المحمّلة</div></div>
-        </div>
-
-        <div class="two-col">
-          <div class="card">
-            <div class="card-header">
-              <div class="card-title">⭐ فرص محتملة تحتاج إلى التحقق</div>
-              <button class="btn btn-secondary" data-page="opportunities">عرض الكل</button>
-            </div>
-            <div id="dash-opps"><div class="empty-state"><div class="spinner"></div></div></div>
-          </div>
-          <div class="card">
-            <div class="card-header">
-              <div class="card-title">🔔 آخر إشعارات ePing</div>
-              <button class="btn btn-secondary" data-page="notifications">عرض الكل</button>
-            </div>
-            <div id="dash-notifs"><div class="empty-state"><div class="spinner"></div></div></div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header"><div class="card-title">تعريفات الدولة الأولى بالرعاية · HS6</div></div>
-          <div style="overflow-x:auto">
-            <table class="tbl" id="dash-tariff-table">
-              <thead><tr><th>المنتج</th><th>HS</th><th>الصين</th><th>الهند</th><th>EU</th><th>USA</th><th>اليابان</th></tr></thead>
-              <tbody id="dash-tariff-body"><tr><td colspan="7" style="text-align:center;color:var(--t3)"><div class="spinner"></div></td></tr></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- ══ OPPORTUNITIES ══ -->
-      <div class="page" id="page-opportunities">
-        <section class="card" id="bilateral" hidden style="line-height:1.9;overflow-wrap:anywhere">
+    body{--t3:#a6b3c4;font-size:15px;line-height:1.8}
+    main{max-width:1200px;margin:auto;padding:clamp(12px,3vw,32px)}
+    header{padding:20px 0}header p{color:var(--t2)}
+    h1{font-size:clamp(23px,4vw,34px)}
+    nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+    nav a{background:var(--bg3);padding:8px 14px;border-radius:8px;color:var(--t1)}
+    nav a:hover{background:#155943}
+    .metric{background:var(--bg3)}.metrics{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+    .metric-value{color:#62d6af}.metric-label{font-size:14px}
+    .tbl td,.tbl th{font-size:13px}section{scroll-margin-top:12px}
+    [hidden]{display:none!important}
+    </style></head><body><main>
+    <header><span class="badge badge-green">بيانات سنوية · نسخة للقراءة</span>
+    <h1>منصة فرص التصدير السعودية</h1>
+    <p>بيانات منظمة التجارة العالمية والأمم المتحدة حتى عام 2025. تُحدّث هذه النسخة عند إصدار بيانات جديدة.</p>
+    <nav><a href="#exports">الصادرات</a><a href="#bilateral">الحصص والمنافسون</a>
+    <a href="#market-screen">استكشاف الأسواق</a><a href="#duties">التعريفات</a></nav></header>
+    <noscript>يرجى تفعيل JavaScript لعرض الجداول التفاعلية.</noscript>
+    <p id="loading" role="status">جارٍ تحميل البيانات…</p>
+    <section class="card" id="exports"><h2>الصادرات السلعية السعودية إلى العالم</h2>
+    <p>مليار دولار أمريكي · WTO · ITS_MTV_AX</p><div class="metrics" id="annual"></div></section>
+    <section class="card" id="bilateral" hidden style="line-height:1.9;overflow-wrap:anywhere">
           <h2>حصة السعودية في واردات الأسواق</h2>
           <p id="un-summary"></p>
           <div class="filters">
@@ -288,8 +213,7 @@ select option{background:var(--bg4)}
           <div class="detail-panel" id="un-detail" aria-live="polite"></div>
           <a id="un-link" target="_blank" rel="noopener noreferrer">استعلام السوق في UN Comtrade</a>
           <p>— تعني غياب البيانات أو تعذّر الحساب. لا تشمل الحصة تقديرات للصفوف المفقودة ولا تثبت أهلية التصدير.</p>
-        </section>
-        <section class="card" id="market-screen">
+        </section><section class="card" id="market-screen">
           <h2>استكشاف الأسواق للصادرات السعودية</h2>
           <p id="market-status" role="status">جارٍ تحميل المقارنات…</p>
           <p>نرشّح للبحث مجموعات ارتفعت وارداتها وبلغت ميزتها النسبية السعودية 1 فأكثر، مع استبعاد القيم الموسومة بتقديرات. المجموعات متداخلة ولا تُجمع.</p>
@@ -309,163 +233,18 @@ select option{background:var(--bg4)}
             <p id="market-links">استعلامات منظمة التجارة العالمية (تحتاج إلى مفتاح) · </p>
           </div>
         </section>
-        <h3>إشارات الإشعارات والأمثلة الاختيارية</h3>
-        <div class="filters">
-          <input id="opp-search" placeholder="بحث...">
-          <select id="opp-country">
-            <option value="">كل الدول</option>
-            <option>الصين</option><option>الهند</option><option>الاتحاد الأوروبي</option>
-            <option>الولايات المتحدة</option><option>اليابان</option><option>كوريا</option>
-          </select>
-          <select id="opp-priority">
-            <option value="">كل الأولويات</option>
-            <option>حرج</option><option>عالي</option><option>متوسط</option>
-          </select>
-          <button class="btn btn-secondary" data-action="filterOpps">تصفية</button>
-        </div>
-        <div class="two-col">
-          <div>
-            <div id="opp-list"><div class="empty-state"><div class="spinner"></div></div></div>
-          </div>
-          <div>
-            <div id="opp-detail" class="detail-panel" style="min-height:200px">
-              <div class="empty-state"><div class="empty-icon">⭐</div><div>اختر فرصة للتفاصيل</div></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ══ NOTIFICATIONS ══ -->
-      <div class="page" id="page-notifications">
-        <div class="filters">
-          <input id="notif-search" placeholder="بحث في الإشعارات...">
-          <select id="notif-type">
-            <option value="">TBT + SPS</option>
-            <option value="TBT">TBT فقط</option>
-            <option value="SPS">SPS فقط</option>
-          </select>
-          <select id="notif-status">
-            <option value="">كل الحالات</option>
-            <option value="open">مفتوح للتعليق</option>
-          </select>
-          <input id="notif-member" placeholder="الدولة المُخطِرة..." style="max-width:160px">
-          <button class="btn btn-secondary" data-action="filterNotifs">تصفية</button>
-        </div>
-        <div class="two-col">
-          <div>
-            <div id="notif-list"><div class="empty-state"><div class="spinner"></div></div></div>
-            <div class="pager" id="notif-pager" style="display:none">
-              <button id="notif-prev">→ السابق</button>
-              <span class="pager-info" id="notif-page-info">1/1</span>
-              <button id="notif-next">التالي ←</button>
-            </div>
-          </div>
-          <div>
-            <div id="notif-detail" class="detail-panel" style="min-height:200px">
-              <div class="empty-state"><div class="empty-icon">🔔</div><div>اختر إشعاراً للتفاصيل</div></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ══ TARIFFS ══ -->
-      <div class="page" id="page-tariffs">
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">تعريفات الدولة الأولى بالرعاية · HS6</div>
-          </div>
-          <label id="mfn-filter" hidden>سنة البيانات <select id="mfn-year"></select></label>
-          <p id="mfn-info" style="line-height:1.8;margin:12px 0"></p>
-          <a id="mfn-source" target="_blank" rel="noopener noreferrer" hidden>طلب المصدر لدى منظمة التجارة العالمية (يتطلب مفتاحًا)</a>
-          <div style="overflow-x:auto">
-            <table class="tbl">
-              <thead><tr><th>المنتج</th><th>كود HS</th><th>🇨🇳 الصين</th><th>🇮🇳 الهند</th><th>🇪🇺 EU</th><th>🇺🇸 USA</th><th>🇯🇵 اليابان</th><th>أدنى نسبة</th></tr></thead>
-              <tbody id="tariff-full-body"></tbody>
-            </table>
-          </div>
-
-        </div>
-      </div>
-
-      <!-- ══ SEARCH ══ -->
-      <div class="page" id="page-search">
-        <div class="card">
-          <div class="card-header"><div class="card-title">🔍 بحث مباشر في WTO ePing</div></div>
-          <div class="filters">
-            <input id="s-text" placeholder="كلمة مفتاحية..." style="flex:2">
-            <input id="s-hs" placeholder="كود HS (مثال: 2709)" style="max-width:150px">
-            <input id="s-from" type="date" style="max-width:150px">
-            <input id="s-to" type="date" style="max-width:150px">
-            <button class="btn btn-primary" data-action="liveSearch">بحث</button>
-          </div>
-          <div id="search-results"><div class="empty-state"><div class="empty-icon">🔍</div><div>اكتب مصطلح البحث واضغط "بحث"</div></div></div>
-        </div>
-      </div>
-
-      <!-- ══ SETTINGS ══ -->
-      <div class="page" id="page-settings">
-        <div class="card">
-          <div class="card-header"><div class="card-title">⚙️ إعدادات المنصة</div></div>
-          <div style="display:flex;flex-direction:column;gap:14px;max-width:500px">
-            <p>تُدار مفاتيح الخدمات على الخادم فقط. <a href="https://apiportal.wto.org/apis">بوابة WTO</a> · <a href="https://console.anthropic.com">Anthropic</a></p>
-            <label>رمز الوصول حسب الصلاحية
-              <input type="password" id="operator" autocomplete="off" placeholder="لا تُدخل مفتاح أي خدمة">
-            </label>
-            <p>لا ترسل أي بيانات خاصة أو مقيّدة للتحليل الخارجي.</p>
-            <div id="health-info" class="detail-panel" style="font-size:12px"></div>
-            <div style="display:flex;gap:8px">
-              <button class="btn btn-primary" data-action="checkHealth">🔍 حالة المزامنة</button>
-              <button class="btn btn-secondary" data-action="doRefresh">🔄 تحديث البيانات</button>
-            </div>
-          </div>
-        </div>
-        <section class="card" id="lookup-panel">
-          <h3>استعلامات منظمة التجارة العالمية</h3>
-          <p>اختر الخدمة وأدخل معايير البحث العامة فقط. يتطلب الجلب رمز المشغّل. النتائج أولية ولا تدخل في حساب الفرص.</p>
-          <label>الخدمة<select id="operation" disabled></select></label>
-          <div id="lookup-path" dir="ltr"></div>
-          <form id="lookup-form">
-            <div id="lookup-fields"></div>
-            <label><input type="checkbox" id="archive-query" disabled> حفظ الطلب والنتيجة في PostgreSQL</label>
-            <button class="btn btn-primary" id="lookup-submit" disabled>جلب البيانات</button>
-          </form>
-          <p id="lookup-message" role="status"></p>
-          <div id="lookup-table"></div>
-          <details><summary>الاستجابة الأصلية ومعايير الاستعلام</summary><pre dir="ltr" id="lookup-json"></pre></details>
-        </section>
-        <section class="card" id="source-panel">
-          <h3>مصادر البيانات وسجل المزامنة</h3>
-          <p><a href="https://apiportal.wto.org/apis">دليل واجهات منظمة التجارة العالمية</a></p>
-          <p id="storage-status" role="status"></p>
-          <div style="overflow:auto;max-height:280px">
-            <table class="tbl">
-              <thead><tr><th>الدفعة</th><th>المصدر</th><th>النطاق</th><th>البداية</th><th>الحالة</th><th>السجلات</th><th>إصدارات جديدة</th></tr></thead>
-              <tbody id="source-runs"></tbody>
-            </table>
-          </div>
-          <h3>السلاسل الزمنية للسعودية · WTO Time Series</h3>
-          <p>عينة محدودة من آخر استيراد ناجح. تتطلب مراجعة الوحدات والتغطية قبل الاستخدام.</p>
-          <div class="filters">
-            <input id="indicator" value="ITS_MTV_AX" placeholder="رمز المؤشر من دليل المنظمة" dir="ltr">
-            <input id="series-year" type="number" placeholder="السنة">
-            <button class="btn btn-secondary" id="series-fetch" disabled>استيراد للمشغّل</button>
-          </div>
-          <p id="series-info" role="status"></p>
-          <div style="overflow:auto;max-height:300px">
-            <table class="tbl">
-              <thead><tr><th>المؤشر</th><th>السنة</th><th>الشريك</th><th>المنتج</th><th>القيمة</th><th>الوحدة</th></tr></thead>
-              <tbody id="series-data"></tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-
-    </div><!-- /content -->
-  </div><!-- /main -->
-</div><!-- /shell -->
-
-<script src="/static/bilateral.js"></script>
-<script src="/static/markets.js"></script>
-<script src="/static/app.js"></script>
-</body>
-</html>
+    <section class="card" id="duties">
+    <h2>تعريفات الدولة الأولى بالرعاية · HS6</h2>
+    <label>السنة <select id="year"></select></label>
+    <p>المتوسط البسيط للرسم القيمي حسب السوق · WTO · HS_A_0010</p>
+    <p>الشرطة تعني غياب السجل، و«غير متاح» تعني أن المصدر لم يورد نسبة. تحقّق من البند الوطني والمنشأ والمعاملة التفضيلية قبل التسعير.</p>
+    <div style="overflow:auto"><table class="tbl"><thead id="columns"></thead><tbody id="rates"></tbody></table></div>
+    </section>
+    <footer><a href="https://apiportal.wto.org/apis">WTO</a> ·
+    <a href="https://comtradeplus.un.org/">UN Comtrade</a>
+    <p>لا تشمل هذه النسخة المزامنة المباشرة أو التحليل الآلي أو إدارة الحسابات.</p></footer>
+    </main>
+    <script src="./static/bilateral.js"></script>
+    <script src="./static/markets.js"></script>
+    <script src="./static/public.js"></script>
+    </body></html>

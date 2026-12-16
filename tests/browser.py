@@ -9,7 +9,7 @@ def exercise(browser, width):
     errors = []
     p.on("pageerror", lambda error: errors.append(str(error)))
     p.on("console", lambda msg: errors.append(msg.text) if "Content Security Policy" in msg.text else None)
-    p.goto("http://127.0.0.1:" + os.environ.get("PORT", "31591"), wait_until="networkidle")
+    p.goto("http://127.0.0.1:" + os.environ.get("PORT", "31591"), wait_until="networkidle", timeout=30000)
     q = p.locator
     def nav(name):
         p.click(".nav-item[data-page=" + name + "]")
