@@ -11,6 +11,7 @@ from werkzeug.exceptions import HTTPException
 import secrets
 import math
 import storage
+import markets
 import wto_catalog as wto
 import click
 import json
@@ -856,6 +857,27 @@ def backfill(start, end):
     except Exception:
         raise click.ClickException("Import failed. Review source access and window size.") from None
     click.echo(f"Archived {len(saved['notifications'])} notifications in run {saved['run']}")
+
+
+@app.get("/api/markets")
+def market_screen():
+    try:
+        return jsonify(markets.screen() or {"rows": [], "count": 0})
+    except storage.psycopg.Error:
+        abort(503)
+
+
+@app.cli.command("sync-markets")
+@click.argument("year", type=click.IntRange(2000, date.today().year))
+def sync_markets(year):
+    """Import two years of public imports and exports as an atomic sample."""
+    if not storage.configured() or not WTO_KEY or os.getenv("ENABLE_WTO_SERIES") != "1":
+        raise click.ClickException("Enable WTO series and configure the database and key")
+    try:
+        run, size = markets.sync(wto_get, year)
+    except Exception as exc:
+        raise click.ClickException("Import failed: " + type(exc).__name__) from None
+    click.echo(f"Published {size} observations in run {run}")
 
 
 if __name__ == "__main__":
