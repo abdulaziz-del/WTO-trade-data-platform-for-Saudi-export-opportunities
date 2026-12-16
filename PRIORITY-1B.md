@@ -46,3 +46,24 @@ For any later authorized rollout record a pre-change backup with pg_dump -Fc, se
 |Recovery|None|No drill|Dump and restore comparison|Tested — Passed|Restored browser history and sample|No hosted backup plan activated|
 |Arabic interface|No source history|No provenance view|Settings and version details|Tested — Passed|Three widths and restored mobile workflow|Fixture data only|
 |Release and priority 2|Pending|Source gates outstanding|Separate review|Requires User Approval|No deployment|No production authorization|
+
+## Supplied API catalog update
+
+The supplied Word list has 26 distinct route templates. Its data endpoint occurs twice and hs_version appears twice in the product query. Each is registered once. The supplied Python client uses settings and logger imports absent from this Flask app, follows redirects and uses plain HTTP for TimeSeries. The platform reuses its existing server-side HTTPS requests client, blocks redirects and sends the subscription key only in the header to api.wto.org. No uploaded code is executed or installed. The client reads a configured key and does not supply one.
+
+|Group|Paths|Use|
+|---|---:|---|
+|ePing|2|Notification search and member lookup|
+|QRS|6|HS editions, members, notifications, products, restrictions and detail by ID|
+|TimeSeries|17|Observations, count, metadata, indicators, classifications, territories, reporters, partners, units and reference tables|
+|TFAD|1|Procedures, contacts and single-window information|
+
+The client associates ics, freeText, page and pageSize with notification search. These appear on a separate line after members in the document. The implementation follows the client here. The client language E replaces the old numeric default for ePing. Set WTO_EPING_LANGUAGE to override it after checking the provider contract. The time-series data route requests JSON only and requires ENABLE_WTO_SERIES=1. The application makes no automatic claims about tariffs, Saudi trade flows, regulatory coverage or indicator meanings based on these templates.
+
+Use the settings panel with an operator credential. Choose an operation, fill its identifiers and filters, and request one page. Confirm member and product identifiers with the corresponding reference operations. Enter multiple TFAD countries separated by commas. Table previews include up to 50 rows and 12 columns. Inspect the complete returned JSON for other fields. A response larger than 4 MB after JSON re-encoding is rejected. No paid products are enabled by this change.
+
+GET /api/wto/catalog exposes only definitions. POST /api/wto/lookup accepts path, params and optional archive. POST /api/wto/archive/<run> retrieves a saved result with parameters and checksum. The two POST routes require operator or admin privileges, or OPERATOR_TOKEN in memory-only mode. Saving is opt-in and requires migration 003 via the migration command above. Use only public parameters and data approved for storage. Each saved query counts as a single response document. The archive retains complete JSON values separately from normalized notification and indicator imports. Failed archive attempts may retain request parameters for diagnostics. Rollback to the previous 1B revision leaves archived rows intact.
+
+|Module|Existing status|Issue|Change|Implementation status|Test results|Remaining limitations|
+|---|---|---|---|---|---|---|
+|WTO catalog|Two candidate operations|Missing reference and restriction queries|26 templates and Arabic query form|Requires External Access|All paths matched the supplied list. 24 local suite tests passed with simulated provider responses. Three widths and PostgreSQL restore passed.|Proxy blocked the portal and API. No credential active. Official contracts, usage rights and returned values remain unverified.|
