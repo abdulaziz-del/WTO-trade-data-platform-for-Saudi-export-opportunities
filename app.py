@@ -382,7 +382,7 @@ def startup():
 
 @app.route("/")
 def index():
-    return send_from_directory(app.root_path, "index.html")
+    return send_from_directory(app.root_path, "platform.html")
 
 
 @app.route("/api/health")

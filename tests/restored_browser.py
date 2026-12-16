@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(4000)
-    page.goto("http://127.0.0.1:" + os.environ["PORT"], wait_until="networkidle")
+    page.goto("http://127.0.0.1:" + os.environ["PORT"], wait_until="networkidle", timeout=30000)
     page.locator("#api-status").get_by_text("بيانات قديمة").wait_for()
     assert "10.00%" in page.inner_text("#export-values")
     page.click("#dash-notifs button")

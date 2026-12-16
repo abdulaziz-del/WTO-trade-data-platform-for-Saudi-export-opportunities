@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>منصة WTO — فرص التصدير السعودية</title>
+<style>
+:root{--bg:#0f1117;--bg2:#161b22;--bg3:#1c2333;--bg4:#21262d;--b1:#30363d;--b2:#444c56;--t1:#e6edf3;--t2:#8b949e;--t3:#6e7681;--green:#3fb950;--green2:#238636;--blue:#58a6ff;--amber:#d29922;--red:#f85149;--purple:#a371f7;--teal:#39d353;--radius:8px;--shadow:0 2px 12px rgba(0,0,0,.4)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',Tahoma,Arial,sans-serif;font-size:14px;background:var(--bg);color:var(--t1);min-height:100vh}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+button{cursor:pointer;font-family:inherit;font-size:13px;border:none;outline:none;transition:all .15s}
+input,select{font-family:inherit;font-size:13px;background:var(--bg4);border:1px solid var(--b1);color:var(--t1);border-radius:var(--radius);padding:7px 10px;outline:none}
+input:focus,select:focus{border-color:var(--blue)}
+select option{background:var(--bg4)}
+
+/* Layout */
+.shell{display:flex;min-height:100vh}
+.sidebar{width:220px;flex-shrink:0;background:var(--bg2);border-left:1px solid var(--b1);display:flex;flex-direction:column;padding:16px 0;position:sticky;top:0;height:100vh;overflow-y:auto}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{background:var(--bg2);border-bottom:1px solid var(--b1);padding:12px 20px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+.content{flex:1;padding:20px;overflow-y:auto}
+
+/* Sidebar */
+.sidebar-brand{padding:0 16px 16px;border-bottom:1px solid var(--b1);margin-bottom:8px}
+.brand-logo{width:36px;height:36px;background:linear-gradient(135deg,#0f6e56,#1d9e75);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;margin-bottom:8px}
+.brand-name{font-size:13px;font-weight:600;color:var(--t1)}
+.brand-sub{font-size:10px;color:var(--t3);margin-top:2px}
+.nav-item{display:flex;align-items:center;gap:8px;padding:9px 16px;cursor:pointer;font-size:13px;color:var(--t2);transition:all .15s;border-right:2px solid transparent}
+.nav-item:hover{background:var(--bg3);color:var(--t1)}
+.nav-item.active{background:var(--bg3);color:var(--green);border-right-color:var(--green);font-weight:500}
+.nav-icon{font-size:16px;width:20px;text-align:center}
+.nav-badge{margin-right:auto;background:var(--red);color:#fff;font-size:9px;padding:1px 5px;border-radius:8px}
+
+/* Topbar */
+.topbar-title{font-size:15px;font-weight:600}
+.topbar-actions{display:flex;align-items:center;gap:8px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* Badges */
+.badge{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:500}
+.badge-green{background:rgba(63,185,80,.15);color:var(--green)}
+.badge-blue{background:rgba(88,166,255,.15);color:var(--blue)}
+.badge-amber{background:rgba(210,153,34,.15);color:var(--amber)}
+.badge-red{background:rgba(248,81,73,.15);color:var(--red)}
+.badge-purple{background:rgba(163,113,247,.15);color:var(--purple)}
+.badge-tbt{background:rgba(88,166,255,.15);color:var(--blue)}
+.badge-sps{background:rgba(63,185,80,.15);color:var(--green)}
+
+/* Cards */
+.card{background:var(--bg2);border:1px solid var(--b1);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+.card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.card-title{font-size:14px;font-weight:600;color:var(--t1)}
+
+/* Metrics */
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.metric{background:var(--bg2);border:1px solid var(--b1);border-radius:var(--radius);padding:14px}
+.metric-label{font-size:11px;color:var(--t3);margin-bottom:4px}
+.metric-value{font-size:24px;font-weight:700;color:var(--t1)}
+.metric-sub{font-size:11px;color:var(--t3);margin-top:2px}
+.metric-sub.green{color:var(--green)}
+.metric-sub.amber{color:var(--amber)}
+
+/* Two column */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+
+/* Buttons */
+.btn{padding:7px 14px;border-radius:var(--radius);font-size:12px;font-weight:500}
+.btn-primary{background:var(--green2);color:#fff}
+.btn-primary:hover{background:#2ea043}
+.btn-secondary{background:var(--bg4);color:var(--t1);border:1px solid var(--b1)}
+.btn-secondary:hover{border-color:var(--b2);background:var(--bg3)}
+.btn-ai{background:linear-gradient(135deg,#5b21b6,#7c3aed);color:#fff;padding:8px 16px}
+.btn-ai:hover{opacity:.9}
+.btn-danger{background:rgba(248,81,73,.15);color:var(--red);border:1px solid rgba(248,81,73,.3)}
+.btn-danger:hover{background:rgba(248,81,73,.25)}
+
+/* Lists */
+.list-item{padding:10px 12px;border:1px solid var(--b1);border-radius:var(--radius);margin-bottom:6px;cursor:pointer;transition:border-color .15s}
+.list-item:hover{border-color:var(--b2);background:var(--bg3)}
+.list-item.selected{border-color:var(--blue);background:rgba(88,166,255,.05)}
+.item-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:4px}
+.item-title{font-size:13px;font-weight:500;color:var(--t1);line-height:1.4}
+.item-meta{font-size:11px;color:var(--t3);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+/* Score bar */
+.score-bar{width:100%;height:3px;background:var(--bg4);border-radius:2px;margin-top:6px;overflow:hidden}
+.score-fill{height:100%;border-radius:2px;transition:width .4s}
+
+/* Detail panel */
+.detail-panel{background:var(--bg3);border:1px solid var(--b1);border-radius:var(--radius);padding:16px;font-size:13px;line-height:1.7;color:var(--t2)}
+.detail-panel h3{color:var(--t1);font-size:13px;font-weight:600;margin:12px 0 6px;border-bottom:1px solid var(--b1);padding-bottom:4px}
+.detail-panel h3:first-child{margin-top:0}
+.ai-output{white-space:pre-wrap;font-size:12px;line-height:1.8}
+
+/* Filters */
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+.filters input,.filters select{flex:1;min-width:120px;max-width:200px}
+
+/* Table */
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th{text-align:right;font-weight:500;color:var(--t2);padding:8px;border-bottom:1px solid var(--b1);white-space:nowrap;font-size:11px}
+.tbl td{padding:8px;border-bottom:1px solid rgba(48,54,61,.5);color:var(--t1);vertical-align:middle}
+.tbl tr:hover td{background:var(--bg3)}
+.tbl-good{color:var(--green);font-weight:600}
+.tbl-mid{color:var(--amber);font-weight:600}
+.tbl-bad{color:var(--red);font-weight:600}
+
+/* Tabs */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--b1);margin-bottom:16px}
+.tab{padding:8px 16px;font-size:13px;color:var(--t2);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .15s}
+.tab:hover{color:var(--t1)}
+.tab.active{color:var(--blue);border-bottom-color:var(--blue)}
+
+/* Pages */
+.page{display:none}
+.page.active{display:block}
+
+/* Pagination */
+.pager{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px}
+.pager button{padding:5px 12px;border-radius:var(--radius);font-size:12px;background:var(--bg4);color:var(--t1);border:1px solid var(--b1)}
+.pager button:hover{border-color:var(--b2)}
+.pager button:disabled{opacity:.4;cursor:not-allowed}
+.pager-info{font-size:12px;color:var(--t3)}
+
+/* Loading */
+.spinner{display:inline-block;width:16px;height:16px;border:2px solid var(--b1);border-top-color:var(--green);border-radius:50%;animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.empty-state{text-align:center;padding:40px;color:var(--t3)}
+.empty-icon{font-size:32px;opacity:.3;margin-bottom:8px}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--b2);border-radius:3px}
+
+/* Responsive */
+@media(max-width:900px){
+  .shell{flex-direction:column}
+  .sidebar{width:100%;height:auto;position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:6px}
+  .sidebar-brand,.sidebar>div{display:none}
+  .nav-item{padding:9px 4px;font-size:12px;gap:3px;justify-content:center}
+  .nav-badge{display:none}
+  .topbar{flex-wrap:wrap;gap:8px;padding:10px}
+  .metrics{grid-template-columns:1fr 1fr}
+  .two-col{grid-template-columns:1fr}
+}
+@media(max-width:600px){
+  .metrics{grid-template-columns:1fr}
+  .content{padding:12px}
+}
+.card,.two-col>*{min-width:0;overflow-wrap:anywhere}
+.nav-item,.list-item{background:transparent;text-align:right}
+.list-item{display:block;width:100%;color:inherit;overflow-wrap:anywhere}
+.list-item span{display:block;margin-top:4px}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.detail-panel{white-space:pre-line;scroll-margin-top:110px}
+.detail-panel a,.detail-panel button{display:block;margin:10px 0}
+#notice,#example-label{padding:10px;color:var(--amber)}
+#notice:empty{display:none}
+#example-label{display:flex;align-items:center;gap:8px}
+#example-label input{width:auto}
+@media(max-width:420px){.nav-icon{display:none}}
+#lookup-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px;margin:14px 0}
+#lookup-fields input,#operation{display:block;width:100%;margin-top:6px}
+#lookup-panel{line-height:1.8;overflow-wrap:anywhere}
+#lookup-panel pre{white-space:pre-wrap;max-height:360px;overflow:auto}
+#lookup-table{overflow:auto;max-height:360px}
+#lookup-panel .btn{margin:6px}
+#market-screen{line-height:1.8;max-width:100%;overflow-wrap:anywhere}
+#market-screen p,#market-screen .filters{margin:10px 0}
+#market-detail{white-space:pre-line}
+#market-summary{margin-bottom:14px}
+#market-links a{display:inline-block;margin:0 8px}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-logo">🌐</div>
+      <div class="brand-name">منصة WTO</div>
+      <div class="brand-sub">فرص التصدير السعودية</div>
+    </div>
+    <button class="nav-item active" data-page="dashboard">
+      <span class="nav-icon">🏠</span> لوحة التحكم
+    </button>
+    <button class="nav-item" data-page="opportunities">
+      <span class="nav-icon">⭐</span> الفرص
+      <span class="nav-badge" id="opp-badge">—</span>
+    </button>
+    <button class="nav-item" data-page="notifications">
+      <span class="nav-icon">🔔</span> الإشعارات
+      <span class="nav-badge" id="notif-badge">—</span>
+    </button>
+    <button class="nav-item" data-page="tariffs">
+      <span class="nav-icon">📊</span> التعريفات
+    </button>
+    <button class="nav-item" data-page="search">
+      <span class="nav-icon">🔍</span> بحث WTO
+    </button>
+    <div style="flex:1"></div>
+    <button class="nav-item" data-page="settings">
+      <span class="nav-icon">⚙️</span> الإعدادات
+    </button>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="topbar-title" id="page-title">لوحة التحكم</div>
+      </div>
+      <div class="topbar-actions">
+        <span class="badge badge-amber" id="api-status">جاري الاتصال...</span>
+        <button class="btn btn-secondary" data-action="doRefresh">🔄 تحديث</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <div id="notice" role="status"></div>
+      <label id="example-label"><input type="checkbox" id="examples">عرض أمثلة غير موثقة للفرص والتعريفات لأغراض العرض فقط</label>
+
+      <!-- ══ DASHBOARD ══ -->
+      <div class="page active" id="page-dashboard">
+        <button class="btn btn-secondary" id="market-summary" hidden>استكشاف الأسواق</button>
+        <section class="card" id="exports-panel" hidden>
+          <h3>الصادرات السلعية السعودية إلى العالم</h3>
+          <p>مليار دولار أمريكي · منظمة التجارة العالمية · ITS_MTV_AX</p>
+          <div class="metrics" id="export-values"></div>
+          <small id="export-source"></small>
+        </section>
+        <div class="metrics" id="dash-metrics">
+          <div class="metric"><div class="metric-label">الإشعارات</div><div class="metric-value" id="m-notifs">—</div><div class="metric-sub">TBT + SPS</div></div>
+          <div class="metric"><div class="metric-label">مفتوحة للتعليق</div><div class="metric-value" id="m-open">—</div><div class="metric-sub amber">تتطلب مراجعة</div></div>
+          <div class="metric"><div class="metric-label">فرص أولية</div><div class="metric-value" id="m-opps">—</div><div class="metric-sub green">للمصدرين السعوديين</div></div>
+          <div class="metric"><div class="metric-label">جهات مُخطِرة</div><div class="metric-value" id="markets">—</div><div class="metric-sub">ضمن الإشعارات المحمّلة</div></div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">⭐ فرص محتملة تحتاج إلى التحقق</div>
+              <button class="btn btn-secondary" data-page="opportunities">عرض الكل</button>
+            </div>
+            <div id="dash-opps"><div class="empty-state"><div class="spinner"></div></div></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">🔔 آخر إشعارات ePing</div>
+              <button class="btn btn-secondary" data-page="notifications">عرض الكل</button>
+            </div>
+            <div id="dash-notifs"><div class="empty-state"><div class="spinner"></div></div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">تعريفات الدولة الأولى بالرعاية · HS6</div></div>
+          <div style="overflow-x:auto">
+            <table class="tbl" id="dash-tariff-table">
+              <thead><tr><th>المنتج</th><th>HS</th><th>الصين</th><th>الهند</th><th>EU</th><th>USA</th><th>اليابان</th></tr></thead>
+              <tbody id="dash-tariff-body"><tr><td colspan="7" style="text-align:center;color:var(--t3)"><div class="spinner"></div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ OPPORTUNITIES ══ -->
+      <div class="page" id="page-opportunities">
+        <section class="card" id="bilateral" hidden style="line-height:1.9;overflow-wrap:anywhere">
+          <h2>حصة السعودية في واردات الأسواق</h2>
+          <p id="un-summary"></p>
+          <div class="filters">
+            <select id="un-product" aria-label="منتج HS6"></select>
+            <select id="un-country" aria-label="السوق المستورد"></select>
+          </div>
+          <p>القيم بمليون دولار أمريكي حسب إبلاغ السوق المستورد. اختر السوق لعرض أكبر الشركاء الآخرين.</p>
+          <div style="overflow:auto">
+            <table class="tbl">
+              <thead><tr><th>السوق</th><th>من العالم</th><th>نمو الواردات</th><th>من السعودية</th><th>حصة السعودية</th><th>التغير بالنقاط المئوية</th></tr></thead>
+              <tbody id="un-rows"></tbody>
+            </table>
+          </div>
+          <div class="detail-panel" id="un-detail" aria-live="polite"></div>
+          <a id="un-link" target="_blank" rel="noopener noreferrer">استعلام السوق في UN Comtrade</a>
+          <p>— تعني غياب البيانات أو تعذّر الحساب. لا تشمل الحصة تقديرات للصفوف المفقودة ولا تثبت أهلية التصدير.</p>
+        </section>
+        <section class="card" id="market-screen">
+          <h2>استكشاف الأسواق للصادرات السعودية</h2>
+          <p id="market-status" role="status">جارٍ تحميل المقارنات…</p>
+          <p>نرشّح للبحث مجموعات ارتفعت وارداتها وبلغت ميزتها النسبية السعودية 1 فأكثر، مع استبعاد القيم الموسومة بتقديرات. المجموعات متداخلة ولا تُجمع.</p>
+          <p style="color:var(--amber)">إشارات أولية حسب SITC3. لا تثبت وجود طلب على منتج سعودي محدد. التقييم النهائي والأهلية معلّقان لحين التحقق من شروط النفاذ.</p>
+          <div id="market-controls" hidden>
+            <div class="filters">
+              <select id="market-country" aria-label="السوق"><option value="">كل الأسواق</option></select>
+              <select id="market-product" aria-label="مجموعة السلع"><option value="">كل المجموعات</option></select>
+              <select id="market-mode" aria-label="نطاق العرض"><option value="signals">المرشحة للبحث</option><option value="all">جميع المقارنات</option></select>
+              <select id="market-sort" aria-label="الترتيب"><option value="imports">الأكبر استيرادًا</option><option value="growth">الأعلى نموًا</option><option value="rca">الأعلى ميزة نسبية</option></select>
+            </div>
+            <p id="market-count" aria-live="polite"></p>
+            <div style="overflow:auto;max-height:350px">
+              <table class="tbl"><thead><tr><th>السوق والمجموعة</th><th>الواردات</th><th>النمو</th><th>RCA</th><th>الحالة</th></tr></thead><tbody id="market-results"></tbody></table>
+            </div>
+            <div class="detail-panel" id="market-detail" aria-live="polite"></div>
+            <p id="market-links">استعلامات منظمة التجارة العالمية (تحتاج إلى مفتاح) · </p>
+          </div>
+        </section>
+        <h3>إشارات الإشعارات والأمثلة الاختيارية</h3>
+        <div class="filters">
+          <input id="opp-search" placeholder="بحث...">
+          <select id="opp-country">
+            <option value="">كل الدول</option>
+            <option>الصين</option><option>الهند</option><option>الاتحاد الأوروبي</option>
+            <option>الولايات المتحدة</option><option>اليابان</option><option>كوريا</option>
+          </select>
+          <select id="opp-priority">
+            <option value="">كل الأولويات</option>
+            <option>حرج</option><option>عالي</option><option>متوسط</option>
+          </select>
+          <button class="btn btn-secondary" data-action="filterOpps">تصفية</button>
+        </div>
+        <div class="two-col">
+          <div>
+            <div id="opp-list"><div class="empty-state"><div class="spinner"></div></div></div>
+          </div>
+          <div>
+            <div id="opp-detail" class="detail-panel" style="min-height:200px">
+              <div class="empty-state"><div class="empty-icon">⭐</div><div>اختر فرصة للتفاصيل</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ NOTIFICATIONS ══ -->
+      <div class="page" id="page-notifications">
+        <div class="filters">
+          <input id="notif-search" placeholder="بحث في الإشعارات...">
+          <select id="notif-type">
+            <option value="">TBT + SPS</option>
+            <option value="TBT">TBT فقط</option>
+            <option value="SPS">SPS فقط</option>
+          </select>
+          <select id="notif-status">
+            <option value="">كل الحالات</option>
+            <option value="open">مفتوح للتعليق</option>
+          </select>
+          <input id="notif-member" placeholder="الدولة المُخطِرة..." style="max-width:160px">
+          <button class="btn btn-secondary" data-action="filterNotifs">تصفية</button>
+        </div>
+        <div class="two-col">
+          <div>
+            <div id="notif-list"><div class="empty-state"><div class="spinner"></div></div></div>
+            <div class="pager" id="notif-pager" style="display:none">
+              <button id="notif-prev">→ السابق</button>
+              <span class="pager-info" id="notif-page-info">1/1</span>
+              <button id="notif-next">التالي ←</button>
+            </div>
+          </div>
+          <div>
+            <div id="notif-detail" class="detail-panel" style="min-height:200px">
+              <div class="empty-state"><div class="empty-icon">🔔</div><div>اختر إشعاراً للتفاصيل</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ TARIFFS ══ -->
+      <div class="page" id="page-tariffs">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">تعريفات الدولة الأولى بالرعاية · HS6</div>
+          </div>
+          <label id="mfn-filter" hidden>سنة البيانات <select id="mfn-year"></select></label>
+          <p id="mfn-info" style="line-height:1.8;margin:12px 0"></p>
+          <a id="mfn-source" target="_blank" rel="noopener noreferrer" hidden>طلب المصدر لدى منظمة التجارة العالمية (يتطلب مفتاحًا)</a>
+          <div style="overflow-x:auto">
+            <table class="tbl">
+              <thead><tr><th>المنتج</th><th>كود HS</th><th>🇨🇳 الصين</th><th>🇮🇳 الهند</th><th>🇪🇺 EU</th><th>🇺🇸 USA</th><th>🇯🇵 اليابان</th><th>أدنى نسبة</th></tr></thead>
+              <tbody id="tariff-full-body"></tbody>
+            </table>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ══ SEARCH ══ -->
+      <div class="page" id="page-search">
+        <div class="card">
+          <div class="card-header"><div class="card-title">🔍 بحث مباشر في WTO ePing</div></div>
+          <div class="filters">
+            <input id="s-text" placeholder="كلمة مفتاحية..." style="flex:2">
+            <input id="s-hs" placeholder="كود HS (مثال: 2709)" style="max-width:150px">
+            <input id="s-from" type="date" style="max-width:150px">
+            <input id="s-to" type="date" style="max-width:150px">
+            <button class="btn btn-primary" data-action="liveSearch">بحث</button>
+          </div>
+          <div id="search-results"><div class="empty-state"><div class="empty-icon">🔍</div><div>اكتب مصطلح البحث واضغط "بحث"</div></div></div>
+        </div>
+      </div>
+
+      <!-- ══ SETTINGS ══ -->
+      <div class="page" id="page-settings">
+        <div class="card">
+          <div class="card-header"><div class="card-title">⚙️ إعدادات المنصة</div></div>
+          <div style="display:flex;flex-direction:column;gap:14px;max-width:500px">
+            <p>تُدار مفاتيح الخدمات على الخادم فقط. <a href="https://apiportal.wto.org/apis">بوابة WTO</a> · <a href="https://console.anthropic.com">Anthropic</a></p>
+            <label>رمز الوصول حسب الصلاحية
+              <input type="password" id="operator" autocomplete="off" placeholder="لا تُدخل مفتاح أي خدمة">
+            </label>
+            <p>لا ترسل أي بيانات خاصة أو مقيّدة للتحليل الخارجي.</p>
+            <div id="health-info" class="detail-panel" style="font-size:12px"></div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-primary" data-action="checkHealth">🔍 حالة المزامنة</button>
+              <button class="btn btn-secondary" data-action="doRefresh">🔄 تحديث البيانات</button>
+            </div>
+          </div>
+        </div>
+        <section class="card" id="lookup-panel">
+          <h3>استعلامات منظمة التجارة العالمية</h3>
+          <p>اختر الخدمة وأدخل معايير البحث العامة فقط. يتطلب الجلب رمز المشغّل. النتائج أولية ولا تدخل في حساب الفرص.</p>
+          <label>الخدمة<select id="operation" disabled></select></label>
+          <div id="lookup-path" dir="ltr"></div>
+          <form id="lookup-form">
+            <div id="lookup-fields"></div>
+            <label><input type="checkbox" id="archive-query" disabled> حفظ الطلب والنتيجة في PostgreSQL</label>
+            <button class="btn btn-primary" id="lookup-submit" disabled>جلب البيانات</button>
+          </form>
+          <p id="lookup-message" role="status"></p>
+          <div id="lookup-table"></div>
+          <details><summary>الاستجابة الأصلية ومعايير الاستعلام</summary><pre dir="ltr" id="lookup-json"></pre></details>
+        </section>
+        <section class="card" id="source-panel">
+          <h3>مصادر البيانات وسجل المزامنة</h3>
+          <p><a href="https://apiportal.wto.org/apis">دليل واجهات منظمة التجارة العالمية</a></p>
+          <p id="storage-status" role="status"></p>
+          <div style="overflow:auto;max-height:280px">
+            <table class="tbl">
+              <thead><tr><th>الدفعة</th><th>المصدر</th><th>النطاق</th><th>البداية</th><th>الحالة</th><th>السجلات</th><th>إصدارات جديدة</th></tr></thead>
+              <tbody id="source-runs"></tbody>
+            </table>
+          </div>
+          <h3>السلاسل الزمنية للسعودية · WTO Time Series</h3>
+          <p>عينة محدودة من آخر استيراد ناجح. تتطلب مراجعة الوحدات والتغطية قبل الاستخدام.</p>
+          <div class="filters">
+            <input id="indicator" value="ITS_MTV_AX" placeholder="رمز المؤشر من دليل المنظمة" dir="ltr">
+            <input id="series-year" type="number" placeholder="السنة">
+            <button class="btn btn-secondary" id="series-fetch" disabled>استيراد للمشغّل</button>
+          </div>
+          <p id="series-info" role="status"></p>
+          <div style="overflow:auto;max-height:300px">
+            <table class="tbl">
+              <thead><tr><th>المؤشر</th><th>السنة</th><th>الشريك</th><th>المنتج</th><th>القيمة</th><th>الوحدة</th></tr></thead>
+              <tbody id="series-data"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+    </div><!-- /content -->
+  </div><!-- /main -->
+</div><!-- /shell -->
+
+<script src="/static/bilateral.js"></script>
+<script src="/static/markets.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

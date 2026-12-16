@@ -1,0 +1,9 @@
+exclude:
+  - "*.py"
+  - "*.md"
+  - "*.txt"
+  - platform.html
+  - Procfile
+  - migrations
+  - tests
+  - static/app.js
