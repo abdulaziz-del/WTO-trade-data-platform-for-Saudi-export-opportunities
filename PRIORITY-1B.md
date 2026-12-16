@@ -67,3 +67,13 @@ GET /api/wto/catalog exposes only definitions. POST /api/wto/lookup accepts path
 |Module|Existing status|Issue|Change|Implementation status|Test results|Remaining limitations|
 |---|---|---|---|---|---|---|
 |WTO catalog|Two candidate operations|Missing reference and restriction queries|26 templates and Arabic query form|Requires External Access|All paths matched the supplied list. 24 local suite tests passed with simulated provider responses. Three widths and PostgreSQL restore passed.|Proxy blocked the portal and API. No credential active. Official contracts, usage rights and returned values remain unverified.|
+
+## Live development verification update
+
+This supersedes the initial connectivity limitations above for the operations listed below. Network access and a server-side WTO credential were available for this run. No credentials or live database contents were committed.
+
+- The TimeSeries reporter lookup returned 682 and SAU. Numeric lang=1 succeeded where E returned 400. The indicators endpoint confirmed ITS_MTV_AX, annual merchandise exports by product group in million US dollars.
+- Authenticated imports for Saudi Arabia returned 18 rows each in 2024 and 2025. Both matched the independent data_count operation. The public dashboard uses only reporter 682, partner 000, annual period A, product TO and unit USM. No subgroup summation. GET /api/saudi-exports compares the latest two stored years only when consecutive. PostgreSQL and the rendered view showed 305499 and 311992 million US dollars and 2.13% growth. These SITC groups do not establish HS-level opportunities.
+- TFAD returned the Saudi record using numeric countries[]=682. The response was archived privately. TimeSeries HS_A_0010 with pc=080410 returned the 2023 Chinese simple average MFN ad valorem duty for dates. This is neither a Saudi preferential rate nor a current customs quote. The supplied TRF_0010 and HS_X_0040 searches returned 204. Product codes were rejected under spc. The existing opt-in tariff route retains its 2023 scope.
+- ePing and QRS requests returned Cloudflare HTTP 403 pages. No notifications or restriction records were ingested. Only the requests listed here were checked live. Licensing, production access and broader coverage remain unverified.
+- The imports used an isolated development database and temporary ENABLE_WTO_SERIES=1 and ENABLE_WTO_TARIFFS=1 process settings. To reproduce, configure a migrated development database, provision an operator, enable series and import ITS_MTV_AX separately for 2024 and 2025 through settings. The CSV is a separate local deliverable. The deployment will need its own imports.

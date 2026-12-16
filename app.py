@@ -278,8 +278,8 @@ def fetch_notifications(params, raw, max_pages=6):
 
 def fetch_tariffs(hs_codes, reporter="156"):
     return wto_get("https://api.wto.org/timeseries/v1/data", {
-        "i": "TRF_0010", "r": reporter, "p": SAUDI_REPORTER,
-        "ps": "2023", "spc": ",".join(hs_codes), "fmt": "json", "max": 100,
+        "i": "HS_A_0010", "r": reporter,
+        "ps": "2023", "pc": ",".join(hs_codes), "fmt": "json", "max": 100,
     })
 
 
@@ -668,7 +668,7 @@ def test():
 
 @app.get("/api/wto/catalog")
 def wto_operations():
-    return jsonify(operations=wto.catalog(), contract="pending_live_validation",
+    return jsonify(operations=wto.catalog(), contract="partially_validated",
                    language=EPING_LANGUAGE)
 
 
@@ -729,6 +729,20 @@ def lookup_archive(run):
     if not result:
         abort(404)
     return jsonify(**result, verified=False)
+
+
+@app.get("/api/saudi-exports")
+def saudi_exports():
+    try:
+        rows = storage.saudi_totals() if storage.configured() else []
+    except storage.psycopg.Error:
+        abort(503)
+    growth = None
+    if len(rows) == 2 and int(rows[0]["year"]) - int(rows[1]["year"]) == 1:
+        previous = float(rows[1]["amount"])
+        if previous > 0:
+            growth = round((float(rows[0]["amount"]) / previous - 1) * 100, 2)
+    return jsonify(rows=rows, growth=growth, indicator="ITS_MTV_AX", unit="USM")
 
 
 @app.get("/api/sources")

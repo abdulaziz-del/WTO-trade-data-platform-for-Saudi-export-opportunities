@@ -116,3 +116,15 @@ class DataTests(unittest.TestCase):
         self.assertEqual(archived["parameters"], response.json["parameters"])
         self.assertEqual(len(archived["checksum"]), 64)
         self.assertIsNone(storage.latest())
+
+    def test_saudi_world_exports(self):
+        for year, amount in [(2023,1000), (2024,1100)]:
+            run = storage.begin("timeseries", "query", {})
+            total = dict(IndicatorCode="ITS_MTV_AX", ReportingEconomyCode="682",
+                         PartnerEconomyCode="000", PeriodCode="A", Year=year,
+                         ProductOrSectorCode="TO", UnitCode="USM", Value=amount)
+            storage.publish(run, {"total":total, "subgroup":dict(total,ProductOrSectorCode="AG"),
+                                  "other":dict(total,PartnerEconomyCode="156")}, "limited")
+        data = self.client.get("/api/saudi-exports").json
+        self.assertEqual(data["growth"], 10)
+        self.assertEqual([row["amount"] for row in data["rows"]], [1100,1000])

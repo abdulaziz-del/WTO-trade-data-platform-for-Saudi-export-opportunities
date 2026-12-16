@@ -222,6 +222,12 @@ select option{background:var(--bg4)}
 
       <!-- ══ DASHBOARD ══ -->
       <div class="page active" id="page-dashboard">
+        <section class="card" id="exports-panel" hidden>
+          <h3>الصادرات السلعية السعودية إلى العالم</h3>
+          <p>مليار دولار أمريكي · منظمة التجارة العالمية · ITS_MTV_AX</p>
+          <div class="metrics" id="export-values"></div>
+          <small id="export-source"></small>
+        </section>
         <div class="metrics" id="dash-metrics">
           <div class="metric"><div class="metric-label">الإشعارات</div><div class="metric-value" id="m-notifs">—</div><div class="metric-sub">TBT + SPS</div></div>
           <div class="metric"><div class="metric-label">مفتوحة للتعليق</div><div class="metric-value" id="m-open">—</div><div class="metric-sub amber">تتطلب مراجعة</div></div>
@@ -396,7 +402,7 @@ select option{background:var(--bg4)}
           <h3>السلاسل الزمنية للسعودية · WTO Time Series</h3>
           <p>عينة محدودة من آخر استيراد ناجح. تتطلب مراجعة الوحدات والتغطية قبل الاستخدام.</p>
           <div class="filters">
-            <input id="indicator" placeholder="رمز المؤشر من دليل المنظمة" dir="ltr">
+            <input id="indicator" value="ITS_MTV_AX" placeholder="رمز المؤشر من دليل المنظمة" dir="ltr">
             <input id="series-year" type="number" placeholder="السنة">
             <button class="btn btn-secondary" id="series-fetch" disabled>استيراد للمشغّل</button>
           </div>

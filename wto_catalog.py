@@ -84,7 +84,7 @@ def prepare(path, values):
     if "language" in fields:
         params.setdefault("language", "E")
     if "lang" in fields:
-        params.setdefault("lang", "E")
+        params.setdefault("lang", "1")
     if "pageSize" in fields:
         params.setdefault("pageSize", "50")
     if path in (SERIES+"data", SERIES+"data_count") and not params.get("i"):

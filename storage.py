@@ -148,3 +148,24 @@ def lookup_result(run):
                            WHERE r.id=%s AND r.source='wto_lookup' AND r.state='limited'""",
                         (run,))
             return cur.fetchone()
+
+
+def saudi_totals():
+    """Use the published world total only. SITC subgroups can overlap."""
+    with connect() as db:
+        with db.cursor(row_factory=psycopg.rows.dict_row) as cur:
+            cur.execute("""SELECT DISTINCT ON (v.payload->>'Year')
+                        v.payload->>'Year' AS year, v.payload->'Value' AS amount,
+                        r.id AS run, r.finished, v.payload->>'ValueFlag' AS flag
+                FROM trade.runs r JOIN trade.members m ON m.run_id=r.id
+                JOIN trade.versions v ON (v.source,v.identity_key,v.checksum) =
+                                         (m.source,m.identity_key,m.checksum)
+                WHERE r.source='timeseries' AND r.state IN ('limited','current')
+                  AND v.payload->>'IndicatorCode'='ITS_MTV_AX'
+                  AND v.payload->>'ReportingEconomyCode'='682'
+                  AND v.payload->>'PartnerEconomyCode'='000'
+                  AND v.payload->>'ProductOrSectorCode'='TO'
+                  AND v.payload->>'UnitCode'='USM'
+                  AND v.payload->>'PeriodCode'='A'
+                ORDER BY v.payload->>'Year' DESC, r.id DESC LIMIT 2""")
+            return cur.fetchall()

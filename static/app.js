@@ -75,6 +75,7 @@ async function doRefresh() {
 }
 
 async function loadAll() {
+  loadExports();
   clearTimeout(timer);
   const request = ++generation;
   const examples = byId("examples").checked;
@@ -334,7 +335,7 @@ async function loadSources() {
     put("series-info", rows.length ? "دفعة " + rows[0].id + " · " + rows[0].finished :
       data.series_enabled ? "لم تُستورد أي سلسلة بعد" : "الاستيراد غير مفعّل");
     for (const {payload:r} of rows) {
-      addRow("series-data", [r.IndicatorCode, r.Year, r.Partner || r.PartnerCode,
+      addRow("series-data", [r.IndicatorCode, r.Year, r.PartnerEconomy || r.PartnerEconomyCode || r.Partner || r.PartnerCode,
         r.ProductOrSector || r.ProductOrSectorCode, r.Value, r.Unit]);
     }
   } catch (error) { put("storage-status", error.message); }
@@ -345,6 +346,7 @@ byId("series-fetch").onclick = async () => {
   try {
     await api("wto/series", {indicator:value("indicator"),year:value("series-year")});
     await loadSources();
+    await loadExports();
   } catch (error) {
     put("series-info", error.message);
     byId("series-fetch").disabled = false;
@@ -359,10 +361,10 @@ const fieldNames = {
   notification_year:"سنة الإشعار", hs_version:"إصدار النظام المنسق", code:"الرمز", description:"الوصف",
   in_force_only:"السارية فقط", year_of_entry_into_force:"سنة النفاذ", product_codes:"رموز المنتجات",
   product_ids:"معرّفات المنتجات", qrId:"معرّف القيد", i:"رمز المؤشر", r:"الاقتصاد المبلّغ",
-  p:"الشريك", ps:"الفترة", pc:"تصنيف المنتجات", spc:"رموز المنتجات", fmt:"صيغة البيانات",
+  p:"الشريك", ps:"الفترة", pc:"رموز المنتجات", spc:"خيار المنتجات (spc)", fmt:"صيغة البيانات",
   mode:"نمط العرض", dec:"المنازل العشرية", off:"الإزاحة", max:"عدد النتائج", head:"العناوين",
   meta:"البيانات الوصفية", t:"الموضوع", tp:"النوع", frq:"الدورية", ig:"فئة الدخل",
-  reg:"المنطقة", gp:"المجموعة", "countries[]":"رموز الدول مفصولة بفواصل"
+  reg:"المنطقة", gp:"المجموعة", "countries[]":"رموز الدول الرقمية مثل 682"
 };
 
 async function loadCatalog() {
@@ -370,7 +372,7 @@ async function loadCatalog() {
   if (select.options.length) return;
   try {
     const {operations, language} = await api("wto/catalog");
-    const defaults = {language,lang:"E",page:"1",pageSize:"50",fmt:"json",max:"100",r:"682"};
+    const defaults = {language,lang:"1",page:"1",pageSize:"50",fmt:"json",max:"100",r:"682"};
     select.replaceChildren();
     for (const op of operations) select.add(new Option(op.title + " · " + op.path.split("/")[0], op.path));
     select.onchange = () => {
@@ -454,3 +456,25 @@ byId("lookup-form").onsubmit = event => {
   requestLookup("wto/lookup", {path:value("operation"), params,
     archive:!byId("archive-query").disabled && byId("archive-query").checked});
 };
+
+async function loadExports() {
+  const panel = byId("exports-panel");
+  const values = byId("export-values");
+  panel.hidden = true;
+  try {
+    const data = await api("saudi-exports");
+    if (!data.rows.length) return;
+    values.replaceChildren();
+    function metric(label, amount) {
+      const box = element("div", "", "metric");
+      box.append(element("div", label, "metric-label"), element("bdi", amount, "metric-value"));
+      values.append(box);
+    }
+    for (const row of data.rows) metric(row.year, (Number(row.amount)/1000).toFixed(3));
+    if (data.growth !== null) metric("التغير السنوي", data.growth.toFixed(2) + "%");
+    put("export-source", data.rows.map(r =>
+      r.year + " · دفعة " + r.run + " · " + new Date(r.finished).toLocaleDateString("ar") +
+      (r.flag ? " · " + r.flag : "")).join(" | "));
+    panel.hidden = false;
+  } catch { panel.hidden = true; }
+}
