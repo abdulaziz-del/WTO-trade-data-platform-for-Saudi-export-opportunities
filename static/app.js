@@ -126,7 +126,7 @@ async function loadAll() {
     cards("dash-notifs", rows.slice(0,5), false);
     filterOpps();
     filterNotifs();
-    renderTariffs(tariffs.tariffs);
+    renderTariffs(tariffs);
     if (info.refreshing || info.source === "starting") timer = setTimeout(loadAll, 2000);
   } catch (error) {
     if (request !== generation) return;
@@ -256,7 +256,61 @@ function paginate(delta) {
   byId("notif-next").disabled = page === pages;
 }
 
-function renderTariffs(rows) {
+function renderTariffs(data) {
+  const rows = data.tariffs;
+  const official = data.indicator === "HS_A_0010";
+  const years = byId("mfn-year");
+  byId("mfn-filter").hidden = !official;
+  byId("mfn-source").hidden = !official;
+  put("mfn-info", "");
+  const ids = ["dash-tariff-body","tariff-full-body"];
+  for (const id of ids) {
+    const header = byId(id).closest("table").tHead.rows[0];
+    const columns = official ? Object.values(data.markets) : ["الصين","الهند","EU","USA","اليابان"];
+    if (!official && id === "tariff-full-body") columns.push("أدنى نسبة");
+    header.replaceChildren(...["المنتج","HS",...columns].map(name => element("th",name)));
+  }
+  if (official) {
+    const latest = data.years[data.years.length-1];
+    years.replaceChildren(...data.years.slice().reverse().map(y => new Option(y,y)));
+    const draw = (id, year) => {
+      const table = byId(id);
+      table.replaceChildren();
+      const rates = rows.filter(r => String(r.Year) === year);
+      const banner = table.insertRow().insertCell();
+      banner.colSpan = Object.keys(data.markets).length + 2;
+      banner.textContent = (data.last_update_failed ? "تعذّر آخر تحديث · " : "") +
+        year + " · متوسط الرسم القيمي البسيط MFN · " +
+        rates.filter(r => r.Value !== null).length + " نسبة متاحة · — لا يوجد سجل · غير متاح = سجل بلا نسبة";
+      for (const [code, label] of Object.entries(data.products)) {
+        const tr = table.insertRow();
+        tr.insertCell().textContent = label;
+        tr.insertCell().textContent = code;
+        for (const market of Object.keys(data.markets)) {
+          const r = rates.find(row => row.ReportingEconomyCode === market && row.ProductOrSectorCode === code);
+          const td = tr.insertCell();
+          if (!r) td.textContent = "—";
+          else {
+            td.textContent = (r.Value === null ? "غير متاح" : r.Value + "%") +
+              (r.ValueFlag || r.ValueFlagCode ? " · " + (r.ValueFlag || r.ValueFlagCode) : "");
+            td.title = r.ProductOrSector;
+          }
+        }
+      }
+    };
+    years.onchange = () => draw("tariff-full-body",years.value);
+    draw("dash-tariff-body",latest);
+    draw("tariff-full-body",latest);
+    byId("mfn-source").href = data.source;
+    put("mfn-info", "WTO · HS_A_0010 · دفعة " + data.run + " · " + new Date(data.retrieved).toLocaleDateString("ar") +
+      " · النسب عامة حسب السوق والسنة. يجب التحقق من البند الوطني والمنشأ والمعاملة التفضيلية قبل التسعير.");
+    return;
+  }
+  if (data.source === "storage_error") put("mfn-info","تعذر الوصول إلى قاعدة البيانات.");
+  renderExamples(rows);
+}
+
+function renderExamples(rows) {
   const markets = ["الصين","الهند","EU","USA","اليابان"];
   for (const id of ["dash-tariff-body","tariff-full-body"]) {
     const table = byId(id);
@@ -478,3 +532,12 @@ async function loadExports() {
     panel.hidden = false;
   } catch { panel.hidden = true; }
 }
+
+byId("market-summary").onclick = () => showPage("opportunities");
+api("markets").then(showMarkets).catch(() => put("market-status", "تعذّر تحميل بيانات الأسواق"));
+
+api("bilateral").then(showBilateral).catch(() => {
+  const panel = byId("bilateral");
+  panel.hidden = false;
+  panel.textContent = "تعذّر تحميل بيانات UN Comtrade.";
+});
