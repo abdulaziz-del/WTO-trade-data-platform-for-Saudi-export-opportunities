@@ -12,6 +12,7 @@ import secrets
 import math
 import storage
 import markets
+import tariffs
 import wto_catalog as wto
 import click
 import json
@@ -486,7 +487,10 @@ def get_opportunities():
 @app.route("/api/tariffs")
 def get_tariffs():
     if request.args.get("examples") != "1":
-        return jsonify(tariffs=[], verified=False, source="unavailable")
+        try:
+            return jsonify(tariffs.latest() or dict(tariffs=[], verified=False, source="unavailable"))
+        except (storage.psycopg.Error, ValueError):
+            return jsonify(tariffs=[], verified=False, source="storage_error")
     return jsonify({
         "verified": False, "example": True, "year": 2023,
         "tariffs": [
@@ -878,6 +882,19 @@ def sync_markets(year):
     except Exception as exc:
         raise click.ClickException("Import failed: " + type(exc).__name__) from None
     click.echo(f"Published {size} observations in run {run}")
+
+
+@app.cli.command("sync-tariffs")
+@click.argument("year", type=click.IntRange(2002, date.today().year))
+def sync_tariffs(year):
+    """Archive three calendar years of HS6 MFN data through YEAR."""
+    if not storage.configured() or not WTO_KEY or os.getenv("ENABLE_WTO_TARIFFS") != "1":
+        raise click.ClickException("Enable WTO tariffs and configure database and key")
+    try:
+        run, count = tariffs.sync(wto_get, year)
+    except Exception as exc:
+        raise click.ClickException("Tariff sync failed: " + type(exc).__name__) from None
+    click.echo(f"Archived {count} MFN observations in run {run}")
 
 
 if __name__ == "__main__":
