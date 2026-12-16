@@ -100,3 +100,19 @@ class DataTests(unittest.TestCase):
             self.assertEqual(self.client.get("/api/ready").status_code, 503)
             self.assertEqual(self.client.get("/api/sources").status_code, 503)
             self.assertEqual(self.client.get("/api/test", headers={"Authorization":"Bearer failed"}).status_code, 503)
+
+    def test_catalog_archive(self):
+        token = secrets.token_hex(32)
+        storage.set_operator("catalog", "operator", token)
+        headers = {"Authorization":"Bearer "+token}
+        self.get.return_value.json.return_value = {"results":[{"id":42}]}
+        response = self.client.post("/api/wto/lookup", headers=headers, json={
+            "path":"qrs/qrs","params":{"product_codes":"080410"},"archive":True})
+        self.assertEqual(response.status_code, 200)
+        url = "/api/wto/archive/" + str(response.json["id"])
+        self.assertEqual(self.client.post(url).status_code, 401)
+        archived = self.client.post(url, headers=headers).json
+        self.assertEqual(archived["payload"], response.json["payload"])
+        self.assertEqual(archived["parameters"], response.json["parameters"])
+        self.assertEqual(len(archived["checksum"]), 64)
+        self.assertIsNone(storage.latest())

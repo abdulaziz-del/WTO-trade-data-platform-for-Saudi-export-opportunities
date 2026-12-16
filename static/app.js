@@ -62,7 +62,7 @@ function status(info) {
 }
 
 async function checkHealth() {
-  await loadSources();
+  await Promise.all([loadSources(), loadCatalog()]);
   try { status(await api("health")); }
   catch (error) { put("health-info", error.message); }
 }
@@ -313,14 +313,21 @@ function addRow(id, cells) {
 async function loadSources() {
   const labels = {...sources, running:"قيد التنفيذ", history:"تاريخي", live:"دوري", query:"استعلام"};
   byId("series-fetch").disabled = true;
+  byId("archive-query").disabled = true;
   byId("source-runs").replaceChildren();
   byId("series-data").replaceChildren();
   try {
     const data = await api("sources");
     put("storage-status", data.storage === "memory" ? "تخزين مؤقت فقط" : "PostgreSQL · آخر ٣٠ محاولة");
+    byId("archive-query").disabled = data.storage !== "postgresql";
     for (const run of data.runs) {
       addRow("source-runs", [run.id, run.source, labels[run.scope], new Date(run.started).toLocaleString("ar"),
         labels[run.state], run.count, run.new_versions]);
+      if (run.source === "wto_lookup" && run.state === "limited") {
+        const open = element("button", "عرض", "btn btn-secondary");
+        open.onclick = () => requestLookup("wto/archive/" + run.id, {});
+        byId("source-runs").lastElementChild.insertCell().append(open);
+      }
     }
     byId("series-fetch").disabled = !data.series_enabled;
     const rows = data.series || [];
@@ -342,4 +349,108 @@ byId("series-fetch").onclick = async () => {
     put("series-info", error.message);
     byId("series-fetch").disabled = false;
   }
+};
+
+const fieldNames = {
+  language:"اللغة", lang:"اللغة", domainIds:"معرّفات المجالات", documentSymbol:"رمز الوثيقة",
+  distributionDateFrom:"من تاريخ", distributionDateTo:"إلى تاريخ", countryIds:"معرّفات الدول",
+  hs:"رمز النظام المنسق", ics:"تصنيف المواصفات", freeText:"نص البحث", page:"الصفحة",
+  pageSize:"حجم الصفحة", member_code:"رمز العضو", name:"الاسم", reporter_member_code:"العضو المبلّغ",
+  notification_year:"سنة الإشعار", hs_version:"إصدار النظام المنسق", code:"الرمز", description:"الوصف",
+  in_force_only:"السارية فقط", year_of_entry_into_force:"سنة النفاذ", product_codes:"رموز المنتجات",
+  product_ids:"معرّفات المنتجات", qrId:"معرّف القيد", i:"رمز المؤشر", r:"الاقتصاد المبلّغ",
+  p:"الشريك", ps:"الفترة", pc:"تصنيف المنتجات", spc:"رموز المنتجات", fmt:"صيغة البيانات",
+  mode:"نمط العرض", dec:"المنازل العشرية", off:"الإزاحة", max:"عدد النتائج", head:"العناوين",
+  meta:"البيانات الوصفية", t:"الموضوع", tp:"النوع", frq:"الدورية", ig:"فئة الدخل",
+  reg:"المنطقة", gp:"المجموعة", "countries[]":"رموز الدول مفصولة بفواصل"
+};
+
+async function loadCatalog() {
+  const select = byId("operation");
+  if (select.options.length) return;
+  try {
+    const {operations, language} = await api("wto/catalog");
+    const defaults = {language,lang:"E",page:"1",pageSize:"50",fmt:"json",max:"100",r:"682"};
+    select.replaceChildren();
+    for (const op of operations) select.add(new Option(op.title + " · " + op.path.split("/")[0], op.path));
+    select.onchange = () => {
+      const op = operations[select.selectedIndex];
+      put("lookup-path", op.path);
+      put("lookup-message", "");
+      put("lookup-json", "");
+      byId("lookup-table").replaceChildren();
+      byId("lookup-fields").replaceChildren();
+      for (const field of op.fields) {
+        const label = element("label", fieldNames[field] + " (" + field + ")");
+        const input = document.createElement("input");
+        input.name = field;
+        input.dir = "auto";
+        input.maxLength = 250;
+        input.value = defaults[field] || "";
+        input.readOnly = field === "fmt";
+        input.required = field === "qrId" || (field === "i" && op.path.includes("/data"));
+        if (field.startsWith("distributionDate")) input.type = "date";
+        label.append(input);
+        byId("lookup-fields").append(label);
+      }
+    };
+    select.disabled = false;
+    byId("lookup-submit").disabled = false;
+    select.onchange();
+  } catch (error) { put("lookup-message", error.message); }
+}
+
+function previewLookup(result) {
+  const data = result.payload;
+  const rows = Array.isArray(data) ? data :
+    [data.Dataset, data.results, data.items, data.notifications, data.data].find(Array.isArray);
+  put("lookup-json", JSON.stringify(result, null, 2));
+  const info = [result.id ? "دفعة " + result.id : "استعلام مؤقت", result.finished || result.retrieved,
+    result.parameters.endpoint];
+  if (rows) info.push("المعروض " + Math.min(50, rows.length) + " من " + rows.length + " في الاستجابة");
+  put("lookup-message", info.join(" · "));
+  const box = byId("lookup-table");
+  if (!rows || !rows.length || !rows.every(row => row && typeof row === "object")) {
+    box.append(element("pre", JSON.stringify(rows ?? data, null, 2)));
+    return;
+  }
+  const table = element("table", "", "tbl");
+  const columns = Object.keys(rows[0]).slice(0,12);
+  const header = table.createTHead().insertRow();
+  for (const key of columns) header.append(element("th", key));
+  const body = table.createTBody();
+  for (const row of rows.slice(0,50)) {
+    const tr = body.insertRow();
+    for (const key of columns) {
+      const v = row[key] ?? "—";
+      tr.insertCell().textContent = typeof v === "object" ? JSON.stringify(v) : v;
+    }
+  }
+  box.append(table);
+}
+
+let loadingQuery = false;
+async function requestLookup(path, body) {
+  if (loadingQuery) return;
+  loadingQuery = true;
+  byId("lookup-submit").disabled = byId("operation").disabled = true;
+  put("lookup-message", "جارٍ الجلب");
+  put("lookup-json", "");
+  byId("lookup-table").replaceChildren();
+  try {
+    previewLookup(await api(path, body));
+    byId("lookup-message").scrollIntoView({block:"center"});
+  } catch (error) { put("lookup-message", error.message); }
+  finally {
+    if (body.archive) await loadSources();
+    loadingQuery = false;
+    byId("lookup-submit").disabled = byId("operation").disabled = false;
+  }
+}
+
+byId("lookup-form").onsubmit = event => {
+  event.preventDefault();
+  const params = Object.fromEntries(new FormData(event.target));
+  requestLookup("wto/lookup", {path:value("operation"), params,
+    archive:!byId("archive-query").disabled && byId("archive-query").checked});
 };

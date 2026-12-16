@@ -44,6 +44,16 @@ def exercise(browser, width):
     q("#storage-status").get_by_text("تخزين مؤقت فقط").wait_for()
     assert q("#series-fetch").is_disabled()
     p.fill("#operator", "browser-test")
+    p.wait_for_function("document.querySelector('#operation').options.length === 26")
+    p.select_option("#operation", "qrs/qrs")
+    p.fill('input[name=product_codes]', "080410")
+    p.route("**/api/wto/lookup", lambda r: r.fulfill(json={
+        "payload":{"results":[{"code":"080410","title":"<b>fixture</b>"}]},
+        "parameters":{"endpoint":"https://api.wto.org/qrs/qrs"}}))
+    p.click("#lookup-submit")
+    q("#lookup-table").get_by_text("<b>fixture</b>").wait_for()
+    assert q("#lookup-table b").count() == 0
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
     # Browser-only fixtures. No provider request is sent.
     records = [dict(title='Title "A" <b>text</b>', symbol="N"+str(i), member="Member",
                     type="SPS" if i%2 else "TBT", date="", status="مفتوح للتعليق",
