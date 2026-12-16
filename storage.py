@@ -136,3 +136,15 @@ def last_series():
                             WHERE source='timeseries' AND state='limited')
                 ORDER BY m.ordinal""")
             return cur.fetchall()
+
+
+def lookup_result(run):
+    with connect() as db:
+        with db.cursor(row_factory=psycopg.rows.dict_row) as cur:
+            cur.execute("""SELECT r.id, r.parameters, r.finished, v.payload, v.checksum
+                           FROM trade.runs r JOIN trade.members m ON m.run_id=r.id
+                           JOIN trade.versions v ON (v.source,v.identity_key,v.checksum) =
+                                                    (m.source,m.identity_key,m.checksum)
+                           WHERE r.id=%s AND r.source='wto_lookup' AND r.state='limited'""",
+                        (run,))
+            return cur.fetchone()

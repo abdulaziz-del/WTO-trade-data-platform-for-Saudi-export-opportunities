@@ -11,6 +11,7 @@ from werkzeug.exceptions import HTTPException
 import secrets
 import math
 import storage
+import wto_catalog as wto
 import click
 import json
 from hashlib import sha256
@@ -44,7 +45,7 @@ def secure(response):
 @app.before_request
 def guard():
     ai = request.endpoint in {"translate", "analyze", "analyze_opportunity"}
-    if ai or request.endpoint in {"force_refresh", "test", "series_import"}:
+    if ai or request.endpoint in {"force_refresh", "test", "lookup", "lookup_archive", "series_import"}:
         supplied = request.headers.get("Authorization", "")
         if storage.configured():
             if not supplied.startswith("Bearer "):
@@ -77,7 +78,7 @@ def guard():
         required = "text" if request.endpoint == "translate" else "title"
         if not body.get(required, "").strip():
             abort(400)
-    if ai or request.endpoint in {"force_refresh", "test", "series_import", "tariffs_live", "wto_live_search"}:
+    if ai or request.endpoint in {"force_refresh", "test", "lookup", "lookup_archive", "series_import", "tariffs_live", "wto_live_search"}:
         bucket = "ai" if ai else request.endpoint
         now = time.monotonic()
         if now - _last_call.get(bucket, -100) < (30 if bucket == "force_refresh" else 2):
@@ -225,7 +226,8 @@ def parse_notification(it):
     }
 
 
-EPING_URL = "https://api.wto.org/eping/notifications/search"
+EPING_URL = wto.BASE + wto.EPING
+EPING_LANGUAGE = os.getenv("WTO_EPING_LANGUAGE", "E")
 
 
 def wto_get(url, params):
@@ -236,7 +238,10 @@ def wto_get(url, params):
                             params=params, timeout=15, allow_redirects=False)
     if response.status_code != 200:
         raise ValueError("source unavailable")
-    return response.json()
+    data = response.json()
+    if isinstance(data, dict) and ("error" in data or data.get("errors")):
+        raise ValueError("source returned an error")
+    return data
 
 
 def fetch_notifications(params, raw, max_pages=6):
@@ -328,7 +333,7 @@ def restore():
 
 
 def collect(start=None, end=None):
-    params = {"pageSize": 50, "language": 1}
+    params = {"pageSize": 50, "language": EPING_LANGUAGE}
     scope = "history" if start else "live"
     if start:
         params.update(distributionDateFrom=start, distributionDateTo=end)
@@ -605,9 +610,9 @@ def translate():
 
 @app.route("/api/wto/live-search")
 def wto_live_search():
-    params = {"page": number("page", 1), "pageSize": 50, "language": 1}
+    params = {"page": number("page", 1), "pageSize": 50, "language": EPING_LANGUAGE}
     for key in ("domainIds", "documentSymbol", "distributionDateFrom", "distributionDateTo",
-                "countryIds", "hs", "freeText"):
+                "countryIds", "hs", "ics", "freeText"):
         value = request.args.get(key)
         if value:
             if len(value) > 250:
@@ -655,10 +660,75 @@ def test():
     if not WTO_KEY:
         abort(503)
     try:
-        data = wto_get(EPING_URL, {"page": 1, "pageSize": 2, "language": 1})
+        data = wto_get(EPING_URL, {"page": 1, "pageSize": 2, "language": EPING_LANGUAGE})
         return jsonify(ok=True, rows=len(extract_rows(data)))
     except (requests.RequestException, ValueError):
         abort(502)
+
+
+@app.get("/api/wto/catalog")
+def wto_operations():
+    return jsonify(operations=wto.catalog(), contract="pending_live_validation",
+                   language=EPING_LANGUAGE)
+
+
+@app.post("/api/wto/lookup")
+def lookup():
+    body = request.get_json()
+    if not isinstance(body, dict):
+        abort(400)
+    path = body.get("path")
+    try:
+        url, params = wto.prepare(path, body.get("params", {}))
+    except ValueError:
+        abort(400)
+    if not WTO_KEY:
+        abort(503)
+    if path == wto.SERIES + "data" and os.getenv("ENABLE_WTO_SERIES") != "1":
+        abort(503)
+    archive = body.get("archive", False)
+    if type(archive) is not bool:
+        abort(400)
+    if archive and not storage.configured():
+        abort(503)
+    query = dict(endpoint=url, params=params)
+    run = None
+    try:
+        if archive:
+            run = storage.begin("wto_lookup", "query", query)
+        data = wto_get(url, params)
+        if type(data) not in (list, dict, int, float) or (
+            type(data) in (int, float) and path != wto.SERIES + "data_count"
+        ):
+            raise ValueError("unexpected response")
+        encoded = json.dumps(data, allow_nan=False, ensure_ascii=False).encode()
+        if len(encoded) > 4000000:
+            raise ValueError("response exceeds preview limit")
+        if run:
+            identity = sha256(json.dumps(query, sort_keys=True).encode()).hexdigest()
+            storage.publish(run, {identity: data}, "limited")
+        return jsonify(payload=data, parameters=query, id=run, verified=False,
+                       retrieved=timestamp(time.time()))
+    except (requests.RequestException, ValueError, storage.psycopg.Error) as exc:
+        if run:
+            try:
+                storage.fail(run)
+            except storage.psycopg.Error:
+                log.warning("Could not record lookup failure")
+        abort(503 if isinstance(exc, storage.psycopg.Error) else 502)
+
+
+@app.post("/api/wto/archive/<int:run>")
+def lookup_archive(run):
+    if not storage.configured():
+        abort(503)
+    try:
+        result = storage.lookup_result(run)
+    except storage.psycopg.Error:
+        abort(503)
+    if not result:
+        abort(404)
+    return jsonify(**result, verified=False)
 
 
 @app.get("/api/sources")
