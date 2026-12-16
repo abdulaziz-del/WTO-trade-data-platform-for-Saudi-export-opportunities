@@ -163,6 +163,12 @@ select option{background:var(--bg4)}
 #example-label{display:flex;align-items:center;gap:8px}
 #example-label input{width:auto}
 @media(max-width:420px){.nav-icon{display:none}}
+#lookup-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px;margin:14px 0}
+#lookup-fields input,#operation{display:block;width:100%;margin-top:6px}
+#lookup-panel{line-height:1.8;overflow-wrap:anywhere}
+#lookup-panel pre{white-space:pre-wrap;max-height:360px;overflow:auto}
+#lookup-table{overflow:auto;max-height:360px}
+#lookup-panel .btn{margin:6px}
 </style>
 </head>
 <body>
@@ -216,6 +222,12 @@ select option{background:var(--bg4)}
 
       <!-- ══ DASHBOARD ══ -->
       <div class="page active" id="page-dashboard">
+        <section class="card" id="exports-panel" hidden>
+          <h3>الصادرات السلعية السعودية إلى العالم</h3>
+          <p>مليار دولار أمريكي · منظمة التجارة العالمية · ITS_MTV_AX</p>
+          <div class="metrics" id="export-values"></div>
+          <small id="export-source"></small>
+        </section>
         <div class="metrics" id="dash-metrics">
           <div class="metric"><div class="metric-label">الإشعارات</div><div class="metric-value" id="m-notifs">—</div><div class="metric-sub">TBT + SPS</div></div>
           <div class="metric"><div class="metric-label">مفتوحة للتعليق</div><div class="metric-value" id="m-open">—</div><div class="metric-sub amber">تتطلب مراجعة</div></div>
@@ -351,8 +363,8 @@ select option{background:var(--bg4)}
         <div class="card">
           <div class="card-header"><div class="card-title">⚙️ إعدادات المنصة</div></div>
           <div style="display:flex;flex-direction:column;gap:14px;max-width:500px">
-            <p>تُدار مفاتيح الخدمات على الخادم فقط. <a href="https://apiportal.wto.org">بوابة WTO</a> · <a href="https://console.anthropic.com">Anthropic</a></p>
-            <label>رمز المشغّل للتحديث والتحليل فقط
+            <p>تُدار مفاتيح الخدمات على الخادم فقط. <a href="https://apiportal.wto.org/apis">بوابة WTO</a> · <a href="https://console.anthropic.com">Anthropic</a></p>
+            <label>رمز الوصول حسب الصلاحية
               <input type="password" id="operator" autocomplete="off" placeholder="لا تُدخل مفتاح أي خدمة">
             </label>
             <p>لا ترسل أي بيانات خاصة أو مقيّدة للتحليل الخارجي.</p>
@@ -363,6 +375,45 @@ select option{background:var(--bg4)}
             </div>
           </div>
         </div>
+        <section class="card" id="lookup-panel">
+          <h3>استعلامات منظمة التجارة العالمية</h3>
+          <p>اختر الخدمة وأدخل معايير البحث العامة فقط. يتطلب الجلب رمز المشغّل. النتائج أولية ولا تدخل في حساب الفرص.</p>
+          <label>الخدمة<select id="operation" disabled></select></label>
+          <div id="lookup-path" dir="ltr"></div>
+          <form id="lookup-form">
+            <div id="lookup-fields"></div>
+            <label><input type="checkbox" id="archive-query" disabled> حفظ الطلب والنتيجة في PostgreSQL</label>
+            <button class="btn btn-primary" id="lookup-submit" disabled>جلب البيانات</button>
+          </form>
+          <p id="lookup-message" role="status"></p>
+          <div id="lookup-table"></div>
+          <details><summary>الاستجابة الأصلية ومعايير الاستعلام</summary><pre dir="ltr" id="lookup-json"></pre></details>
+        </section>
+        <section class="card" id="source-panel">
+          <h3>مصادر البيانات وسجل المزامنة</h3>
+          <p><a href="https://apiportal.wto.org/apis">دليل واجهات منظمة التجارة العالمية</a></p>
+          <p id="storage-status" role="status"></p>
+          <div style="overflow:auto;max-height:280px">
+            <table class="tbl">
+              <thead><tr><th>الدفعة</th><th>المصدر</th><th>النطاق</th><th>البداية</th><th>الحالة</th><th>السجلات</th><th>إصدارات جديدة</th></tr></thead>
+              <tbody id="source-runs"></tbody>
+            </table>
+          </div>
+          <h3>السلاسل الزمنية للسعودية · WTO Time Series</h3>
+          <p>عينة محدودة من آخر استيراد ناجح. تتطلب مراجعة الوحدات والتغطية قبل الاستخدام.</p>
+          <div class="filters">
+            <input id="indicator" value="ITS_MTV_AX" placeholder="رمز المؤشر من دليل المنظمة" dir="ltr">
+            <input id="series-year" type="number" placeholder="السنة">
+            <button class="btn btn-secondary" id="series-fetch" disabled>استيراد للمشغّل</button>
+          </div>
+          <p id="series-info" role="status"></p>
+          <div style="overflow:auto;max-height:300px">
+            <table class="tbl">
+              <thead><tr><th>المؤشر</th><th>السنة</th><th>الشريك</th><th>المنتج</th><th>القيمة</th><th>الوحدة</th></tr></thead>
+              <tbody id="series-data"></tbody>
+            </table>
+          </div>
+        </section>
       </div>
 
     </div><!-- /content -->

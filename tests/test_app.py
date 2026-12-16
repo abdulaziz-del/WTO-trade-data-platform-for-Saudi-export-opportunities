@@ -7,6 +7,7 @@ import app
 
 class PlatformTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict("os.environ", DATABASE_URL=""))
         self.client = app.app.test_client()
         self.auth = {"Authorization": "Bearer test-only"}
         self.enterContext(patch.multiple(

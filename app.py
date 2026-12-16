@@ -10,6 +10,11 @@ from flask import abort, send_from_directory
 from werkzeug.exceptions import HTTPException
 import secrets
 import math
+import storage
+import wto_catalog as wto
+import click
+import json
+from hashlib import sha256
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("wto-platform")
@@ -40,12 +45,23 @@ def secure(response):
 @app.before_request
 def guard():
     ai = request.endpoint in {"translate", "analyze", "analyze_opportunity"}
-    if ai or request.endpoint in {"force_refresh", "test"}:
-        if not OPERATOR_TOKEN:
-            abort(503)
+    if ai or request.endpoint in {"force_refresh", "test", "lookup", "lookup_archive", "series_import"}:
         supplied = request.headers.get("Authorization", "")
-        if not secrets.compare_digest(supplied.encode(), ("Bearer " + OPERATOR_TOKEN).encode()):
-            abort(401)
+        if storage.configured():
+            if not supplied.startswith("Bearer "):
+                abort(401)
+            try:
+                allowed = storage.authorize(supplied[7:], request.endpoint,
+                                            "analyst" if ai else "operator")
+            except storage.psycopg.Error:
+                abort(503)
+            if not allowed:
+                abort(403)
+        else:
+            if not OPERATOR_TOKEN:
+                abort(503)
+            if not secrets.compare_digest(supplied.encode(), ("Bearer " + OPERATOR_TOKEN).encode()):
+                abort(401)
     if ai:
         if not CLAUDE_KEY:
             abort(503)
@@ -62,7 +78,7 @@ def guard():
         required = "text" if request.endpoint == "translate" else "title"
         if not body.get(required, "").strip():
             abort(400)
-    if ai or request.endpoint in {"force_refresh", "test", "tariffs_live", "wto_live_search"}:
+    if ai or request.endpoint in {"force_refresh", "test", "lookup", "lookup_archive", "series_import", "tariffs_live", "wto_live_search"}:
         bucket = "ai" if ai else request.endpoint
         now = time.monotonic()
         if now - _last_call.get(bucket, -100) < (30 if bucket == "force_refresh" else 2):
@@ -210,7 +226,8 @@ def parse_notification(it):
     }
 
 
-EPING_URL = "https://api.wto.org/eping/notifications/search"
+EPING_URL = wto.BASE + wto.EPING
+EPING_LANGUAGE = os.getenv("WTO_EPING_LANGUAGE", "E")
 
 
 def wto_get(url, params):
@@ -221,13 +238,16 @@ def wto_get(url, params):
                             params=params, timeout=15, allow_redirects=False)
     if response.status_code != 200:
         raise ValueError("source unavailable")
-    return response.json()
+    data = response.json()
+    if isinstance(data, dict) and ("error" in data or data.get("errors")):
+        raise ValueError("source returned an error")
+    return data
 
 
-def fetch_notifications():
+def fetch_notifications(params, raw, max_pages=6):
     records = {}
-    for page in range(1, 7):
-        data = wto_get(EPING_URL, {"page": page, "pageSize": 50, "language": 1})
+    for page in range(1, max_pages + 1):
+        data = wto_get(EPING_URL, dict(params, page=page))
         rows = extract_rows(data)
         total = data.get("totalCount", data.get("total")) if isinstance(data, dict) else None
         before = len(records)
@@ -235,6 +255,13 @@ def fetch_notifications():
             record = parse_notification(item)
             if not record["id"] or not record["title"]:
                 raise ValueError("missing identity")
+            if record["id"] in raw and raw[record["id"]] != item:
+                raise ValueError("conflicting document versions in a single batch")
+            if "distributionDateFrom" in params:
+                day = date.fromisoformat(record["date"]).isoformat()
+                if not params["distributionDateFrom"] <= day <= params["distributionDateTo"]:
+                    raise ValueError("source ignored requested date range")
+            raw[record["id"]] = item
             records[record["id"]] = record
         if rows and len(records) == before:
             raise ValueError("repeated page")
@@ -251,8 +278,8 @@ def fetch_notifications():
 
 def fetch_tariffs(hs_codes, reporter="156"):
     return wto_get("https://api.wto.org/timeseries/v1/data", {
-        "i": "TRF_0010", "r": reporter, "p": SAUDI_REPORTER,
-        "ps": "2023", "spc": ",".join(hs_codes), "fmt": "json", "max": 100,
+        "i": "HS_A_0010", "r": reporter,
+        "ps": "2023", "pc": ",".join(hs_codes), "fmt": "json", "max": 100,
     })
 
 
@@ -275,7 +302,7 @@ def build_opportunities(notifications):
     # A product match is only a lead. No score or legal conclusion without evidence.
     return [
         dict(id=f"{n['id']}-{match['hs']}", title=n["title"], hs=match["hs"],
-             country=n["member"], source=n["symbol"], score=None, priority=None,
+             country=n["member"], source=n["symbol"], runId=n.get("runId"), retrievedAt=n.get("retrievedAt"), score=None, priority=None,
              agreement="", type="تغيير تنظيمي", verified=False)
         for n in notifications if n["status"] == "مفتوح للتعليق"
         for match in n["saudiMatch"]
@@ -288,16 +315,51 @@ def refresh():
     return _update_locked()
 
 
+def snapshot(records, state, run, at):
+    records.sort(key=lambda row: row["date"], reverse=True)
+    for row in records:
+        row["runId"] = run
+        row["retrievedAt"] = timestamp(at)
+    return dict(notifications=records, opportunities=build_opportunities(records),
+                at=at, state=state, run=run)
+
+
+def restore():
+    global _cache
+    saved = storage.latest()
+    if saved:
+        run, _, at, rows = saved
+        _cache = snapshot([parse_notification(row) for row in rows], "stale", run, at)
+
+
+def collect(start=None, end=None):
+    params = {"pageSize": 50, "language": EPING_LANGUAGE}
+    scope = "history" if start else "live"
+    if start:
+        params.update(distributionDateFrom=start, distributionDateTo=end)
+    run = storage.begin("eping", scope, params) if storage.configured() else None
+    raw = {}
+    try:
+        records, state = fetch_notifications(params, raw, 100 if start else 6)
+        if start and state == "limited":
+            raise ValueError("narrow the historical range")
+        at = storage.publish(run, raw, state) if run else time.time()
+        return snapshot(records, state, run, at)
+    except Exception:
+        if run:
+            storage.fail(run)
+        raise
+
+
 def _update_locked():
     global _cache
     try:
+        if storage.configured() and not _cache["at"]:
+            restore()
         if not WTO_KEY:
-            _cache = dict(_cache, state="unconfigured")
+            _cache = dict(_cache, state="stale" if _cache["at"] else "unconfigured")
             return False
-        records, state = fetch_notifications()
-        records.sort(key=lambda row: row["date"], reverse=True)
-        _cache = dict(notifications=records, opportunities=build_opportunities(records),
-                      at=time.time(), state=state)
+        _cache = collect()
         return True
     except Exception:
         log.warning("WTO update failed; retained last successful snapshot")
@@ -323,7 +385,7 @@ def index():
 @app.route("/api/health")
 def health():
     snapshot = _cache
-    return jsonify(status="ok", source=source_state(snapshot), refreshing=_lock.locked(),
+    return jsonify(status="ok", run=snapshot.get("run"), storage="postgresql" if storage.configured() else "memory", source=source_state(snapshot), refreshing=_lock.locked(),
                    notifications=len(snapshot["notifications"]),
                    opportunities=len(snapshot["opportunities"]),
                    cached_at=timestamp(snapshot["at"]))
@@ -331,6 +393,12 @@ def health():
 
 @app.route("/api/ready")
 def ready():
+    if storage.configured():
+        try:
+            with storage.connect() as db:
+                db.execute("SELECT 1 FROM trade.sources LIMIT 1")
+        except storage.psycopg.Error:
+            return jsonify(source="storage_unavailable"), 503
     state = source_state(_cache)
     return jsonify(source=state), 200 if state == "current" else 503
 
@@ -542,9 +610,9 @@ def translate():
 
 @app.route("/api/wto/live-search")
 def wto_live_search():
-    params = {"page": number("page", 1), "pageSize": 50, "language": 1}
+    params = {"page": number("page", 1), "pageSize": 50, "language": EPING_LANGUAGE}
     for key in ("domainIds", "documentSymbol", "distributionDateFrom", "distributionDateTo",
-                "countryIds", "hs", "freeText"):
+                "countryIds", "hs", "ics", "freeText"):
         value = request.args.get(key)
         if value:
             if len(value) > 250:
@@ -592,10 +660,202 @@ def test():
     if not WTO_KEY:
         abort(503)
     try:
-        data = wto_get(EPING_URL, {"page": 1, "pageSize": 2, "language": 1})
+        data = wto_get(EPING_URL, {"page": 1, "pageSize": 2, "language": EPING_LANGUAGE})
         return jsonify(ok=True, rows=len(extract_rows(data)))
     except (requests.RequestException, ValueError):
         abort(502)
+
+
+@app.get("/api/wto/catalog")
+def wto_operations():
+    return jsonify(operations=wto.catalog(), contract="partially_validated",
+                   language=EPING_LANGUAGE)
+
+
+@app.post("/api/wto/lookup")
+def lookup():
+    body = request.get_json()
+    if not isinstance(body, dict):
+        abort(400)
+    path = body.get("path")
+    try:
+        url, params = wto.prepare(path, body.get("params", {}))
+    except ValueError:
+        abort(400)
+    if not WTO_KEY:
+        abort(503)
+    if path == wto.SERIES + "data" and os.getenv("ENABLE_WTO_SERIES") != "1":
+        abort(503)
+    archive = body.get("archive", False)
+    if type(archive) is not bool:
+        abort(400)
+    if archive and not storage.configured():
+        abort(503)
+    query = dict(endpoint=url, params=params)
+    run = None
+    try:
+        if archive:
+            run = storage.begin("wto_lookup", "query", query)
+        data = wto_get(url, params)
+        if type(data) not in (list, dict, int, float) or (
+            type(data) in (int, float) and path != wto.SERIES + "data_count"
+        ):
+            raise ValueError("unexpected response")
+        encoded = json.dumps(data, allow_nan=False, ensure_ascii=False).encode()
+        if len(encoded) > 4000000:
+            raise ValueError("response exceeds preview limit")
+        if run:
+            identity = sha256(json.dumps(query, sort_keys=True).encode()).hexdigest()
+            storage.publish(run, {identity: data}, "limited")
+        return jsonify(payload=data, parameters=query, id=run, verified=False,
+                       retrieved=timestamp(time.time()))
+    except (requests.RequestException, ValueError, storage.psycopg.Error) as exc:
+        if run:
+            try:
+                storage.fail(run)
+            except storage.psycopg.Error:
+                log.warning("Could not record lookup failure")
+        abort(503 if isinstance(exc, storage.psycopg.Error) else 502)
+
+
+@app.post("/api/wto/archive/<int:run>")
+def lookup_archive(run):
+    if not storage.configured():
+        abort(503)
+    try:
+        result = storage.lookup_result(run)
+    except storage.psycopg.Error:
+        abort(503)
+    if not result:
+        abort(404)
+    return jsonify(**result, verified=False)
+
+
+@app.get("/api/saudi-exports")
+def saudi_exports():
+    try:
+        rows = storage.saudi_totals() if storage.configured() else []
+    except storage.psycopg.Error:
+        abort(503)
+    growth = None
+    if len(rows) == 2 and int(rows[0]["year"]) - int(rows[1]["year"]) == 1:
+        previous = float(rows[1]["amount"])
+        if previous > 0:
+            growth = round((float(rows[0]["amount"]) / previous - 1) * 100, 2)
+    return jsonify(rows=rows, growth=growth, indicator="ITS_MTV_AX", unit="USM")
+
+
+@app.get("/api/sources")
+def source_catalog():
+    payload = dict(portal="https://apiportal.wto.org/apis", eping=EPING_URL,
+                   timeseries="https://api.wto.org/timeseries/v1/data",
+                   runs=[], storage="memory", series_enabled=False)
+    if storage.configured():
+        try:
+            payload.update(runs=storage.runs(), series=storage.last_series(), storage="postgresql",
+                           series_enabled=bool(WTO_KEY and os.getenv("ENABLE_WTO_SERIES") == "1"))
+        except storage.psycopg.Error:
+            return jsonify(error="storage_unavailable"), 503
+    return jsonify(payload)
+
+
+@app.get("/api/notifications/history")
+def notification_history():
+    key = request.args.get("id", "").strip()
+    if not 1 <= len(key) <= 256:
+        abort(400)
+    if not storage.configured():
+        abort(503)
+    try:
+        items = storage.history(key)
+        for item in items:
+            item["record"] = parse_notification(item.pop("payload"))
+        return jsonify(versions=items)
+    except storage.psycopg.Error:
+        abort(503)
+
+
+def series_rows(data, params):
+    # Only ingest a single requested Saudi reporter, year and indicator.
+    if not isinstance(data, dict) or not isinstance(data.get("Dataset"), list):
+        raise ValueError("unknown series contract")
+    records = {}
+    for row in data["Dataset"]:
+        if not isinstance(row, dict) or str(row.get("ReportingEconomyCode")) != SAUDI_REPORTER:
+            raise ValueError("unexpected reporter")
+        if row.get("IndicatorCode") != params["i"] or str(row.get("Year")) != params["ps"]:
+            raise ValueError("unexpected series")
+        if not row.get("Unit") or isinstance(row.get("Value"), bool) or not math.isfinite(float(row["Value"])):
+            raise ValueError("invalid unit or observation")
+        dimensions = {k: v for k, v in row.items() if k.endswith("Code") or k == "Year"}
+        key = sha256(json.dumps(dimensions, sort_keys=True).encode()).hexdigest()
+        if key in records and records[key] != row:
+            raise ValueError("ambiguous dimensions")
+        records[key] = row
+    if not records:
+        raise ValueError("no observations")
+    return records
+
+
+@app.post("/api/wto/series")
+def series_import():
+    if not storage.configured() or not WTO_KEY or os.getenv("ENABLE_WTO_SERIES") != "1":
+        abort(503)
+    body = request.get_json()
+    if not isinstance(body, dict):
+        abort(400)
+    code, year = str(body.get("indicator", "")), str(body.get("year", ""))
+    if not re.fullmatch("[A-Z][A-Z0-9_]{1,63}", code) or not re.fullmatch("[0-9]{4}", year):
+        abort(400)
+    if not 1900 <= int(year) <= date.today().year:
+        abort(400)
+    params = dict(i=code, ps=year, r=SAUDI_REPORTER, fmt="json", max=100)
+    try:
+        run = storage.begin("timeseries", "query", params)
+        try:
+            data = wto_get("https://api.wto.org/timeseries/v1/data", params)
+            records = series_rows(data, params)
+            storage.publish(run, records, "limited")
+        except (requests.RequestException, ValueError, TypeError, KeyError, OverflowError):
+            storage.fail(run)
+            abort(502)
+        return jsonify(run=run, observations=list(records.values()), verified=False, coverage="limited")
+    except storage.psycopg.Error:
+        abort(503)
+
+
+@app.cli.command("migrate")
+def migrate():
+    """Explicitly install versioned tables in the configured database."""
+    storage.migrate()
+
+
+@app.cli.command("operator")
+@click.argument("name")
+@click.argument("role", type=click.Choice(["admin", "operator", "analyst"]))
+@click.password_option(prompt="New random access token")
+def operator(name, role, password):
+    storage.set_operator(name, role, password)
+
+
+@app.cli.command("revoke")
+@click.argument("name")
+def revoke(name):
+    with storage.connect() as db:
+        db.execute("UPDATE trade.operators SET active=false WHERE name=%s", (name,))
+
+
+@app.cli.command("backfill")
+@click.argument("start", type=click.DateTime(formats=["%Y-%m-%d"]))
+@click.argument("end", type=click.DateTime(formats=["%Y-%m-%d"]))
+def backfill(start, end):
+    if not storage.configured() or not WTO_KEY or end < start or (end-start).days > 30:
+        raise click.ClickException("Requires PostgreSQL, WTO access and a 1–31 day window")
+    try:
+        saved = collect(start.date().isoformat(), end.date().isoformat())
+    except Exception:
+        raise click.ClickException("Import failed. Review source access and window size.") from None
+    click.echo(f"Archived {len(saved['notifications'])} notifications in run {saved['run']}")
 
 
 if __name__ == "__main__":
