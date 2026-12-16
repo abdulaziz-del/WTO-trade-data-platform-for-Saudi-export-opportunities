@@ -271,6 +271,24 @@ select option{background:var(--bg4)}
 
       <!-- ══ OPPORTUNITIES ══ -->
       <div class="page" id="page-opportunities">
+        <section class="card" id="bilateral" hidden style="line-height:1.9;overflow-wrap:anywhere">
+          <h2>حصة السعودية في واردات الأسواق</h2>
+          <p id="un-summary"></p>
+          <div class="filters">
+            <select id="un-product" aria-label="منتج HS6"></select>
+            <select id="un-country" aria-label="السوق المستورد"></select>
+          </div>
+          <p>القيم بمليون دولار أمريكي حسب إبلاغ السوق المستورد. اختر السوق لعرض أكبر الشركاء الآخرين.</p>
+          <div style="overflow:auto">
+            <table class="tbl">
+              <thead><tr><th>السوق</th><th>من العالم</th><th>نمو الواردات</th><th>من السعودية</th><th>حصة السعودية</th><th>التغير بالنقاط المئوية</th></tr></thead>
+              <tbody id="un-rows"></tbody>
+            </table>
+          </div>
+          <div class="detail-panel" id="un-detail" aria-live="polite"></div>
+          <a id="un-link" target="_blank" rel="noopener noreferrer">استعلام السوق في UN Comtrade</a>
+          <p>— تعني غياب البيانات أو تعذّر الحساب. لا تشمل الحصة تقديرات للصفوف المفقودة ولا تثبت أهلية التصدير.</p>
+        </section>
         <section class="card" id="market-screen">
           <h2>استكشاف الأسواق للصادرات السعودية</h2>
           <p id="market-status" role="status">جارٍ تحميل المقارنات…</p>
@@ -446,6 +464,7 @@ select option{background:var(--bg4)}
   </div><!-- /main -->
 </div><!-- /shell -->
 
+<script src="/static/bilateral.js"></script>
 <script src="/static/markets.js"></script>
 <script src="/static/app.js"></script>
 </body>

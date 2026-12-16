@@ -35,3 +35,14 @@ Apply migration 005 with the same migration command. For a licensed development 
 |Regulatory and bilateral flows|Access restricted|403 on QRS and ePing retry, cloud network denied UN Comtrade|Requested comtradeapi.un.org in environment draft|Requires External Access|No new trade-flow or regulatory claims|No automatic mapping of SITC groups to HS codes|
 
 No rows returned for the 2026 count for this selection. A missing market/year is not zero. US crude petroleum values for 2023 and 2025 are null. Do not infer regulatory clearance or adjust the research signal from these tariffs.
+
+## Bilateral pilot update
+
+UN Comtrade access is now available for the public preview on comtradeapi.un.org. No WTO key is sent to this host. Apply migration 006 via the existing migration command on a development database. This extends the source check to the single UN endpoint. With DATABASE_URL set, run `python -m flask --app app sync-comtrade 2025`. The CLI fetches each of seven products separately for each of two calendar years. It spaces calls, handles 429 responses and splits requests reaching the preview cap. GET /api/bilateral reads the last published batch. Public redistribution and sustained quota requirements need separate review. Roll back by restoring the prior app build and keeping the archive.
+
+The UN preview uses area codes 699 and 842 for India and the US in this sample. Do not join to the WTO reporter codes without a crosswalk. The import uses H6 (HS 2022), annual goods imports, all customs procedures, all modes, secondary partner zero and primaryValue in USD. The denominator is the reporting area's world import value for one product and year. Require agreement between partner sum and world aggregate within the larger of USD 1 and one part per million. Leave missing Saudi partner rows blank. Show change in percentage points for paired shares. Leading other partners exclude world and Saudi Arabia. These are importer-reported flows and can differ from exporter statistics. No HS-to-SITC mapping or automatic approval of a commercial opportunity is inferred.
+
+|Module|Existing status|Issue|Change|Implementation status|Test results|Remaining limitations|
+|---|---|---|---|---|---|---|
+|Bilateral flows|Previously blocked|No supplier shares|Public preview and stored observations|Tested — Passed|2,783 rows, 42 product/market pairs balanced for both years, 32 Saudi values in 2025 matched a separate partner-only UN query|No UAE records returned, 10 pairs lacked 2025 Saudi rows|
+|Arabic comparison|Aggregate peer scale|No market-specific ranks|HS6 filter, top other partners, shares and changes|Tested — Passed|36 tests, restored browser checks and live desktop/mobile filter checks|Manual snapshots only, market eligibility and regulatory evidence still pending|

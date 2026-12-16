@@ -535,3 +535,9 @@ async function loadExports() {
 
 byId("market-summary").onclick = () => showPage("opportunities");
 api("markets").then(showMarkets).catch(() => put("market-status", "تعذّر تحميل بيانات الأسواق"));
+
+api("bilateral").then(showBilateral).catch(() => {
+  const panel = byId("bilateral");
+  panel.hidden = false;
+  panel.textContent = "تعذّر تحميل بيانات UN Comtrade.";
+});
