@@ -24,3 +24,14 @@ The initial research filter requires positive growth rounded to two decimals and
 |Regulatory evidence|ePing and QRS|Cloudflare 403 on this run|No inference from absent responses|Requires External Access|Live checks denied|Obtain provider-supported access or licensed extracts|
 
 Run tests/postgres.sh and tests/browser.sh as documented in PRIORITY-1B.md. Do not interpret estimates, growth or RCA as proof of addressable demand, origin or preferential treatment. Public redistribution terms still need review.
+
+## HS6 tariff follow-up
+
+Apply migration 005 with the same migration command. For a licensed development account and a migrated database set ENABLE_WTO_TARIFFS=1 and run `python -m flask --app app sync-tariffs 2025`. This reads the three calendar years ending in the argument, checks the WTO count, and archives one bounded snapshot. GET /api/tariffs defaults to the latest archived rates. Original examples remain opt-in. The dashboard uses the last requested year and the tariff panel offers all three. For rollback restore the preceding application revision and leave the snapshots intact.
+
+|Module|Existing status|Issue|Change|Implementation status|Test results|Remaining limitations|
+|---|---|---|---|---|---|---|
+|HS6 MFN|Static examples and single lookup|No historical comparisons|Archive and compare seven HS codes across seven markets|Tested — Passed|77 rows matched the 2023–2025 count, 75 numeric and two null. 32 tests plus restored and responsive browser checks passed.|HS_A_0010 simple ad valorem averages only. HS edition unspecified. No origin-specific preference or landed cost.|
+|Regulatory and bilateral flows|Access restricted|403 on QRS and ePing retry, cloud network denied UN Comtrade|Requested comtradeapi.un.org in environment draft|Requires External Access|No new trade-flow or regulatory claims|No automatic mapping of SITC groups to HS codes|
+
+No rows returned for the 2026 count for this selection. A missing market/year is not zero. US crude petroleum values for 2023 and 2025 are null. Do not infer regulatory clearance or adjust the research signal from these tariffs.

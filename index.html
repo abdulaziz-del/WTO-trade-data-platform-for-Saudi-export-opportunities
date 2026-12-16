@@ -259,7 +259,7 @@ select option{background:var(--bg4)}
         </div>
 
         <div class="card">
-          <div class="card-header"><div class="card-title">📈 التعريفات على المنتجات السعودية الرئيسية</div></div>
+          <div class="card-header"><div class="card-title">تعريفات الدولة الأولى بالرعاية · HS6</div></div>
           <div style="overflow-x:auto">
             <table class="tbl" id="dash-tariff-table">
               <thead><tr><th>المنتج</th><th>HS</th><th>الصين</th><th>الهند</th><th>EU</th><th>USA</th><th>اليابان</th></tr></thead>
@@ -354,19 +354,18 @@ select option{background:var(--bg4)}
       <div class="page" id="page-tariffs">
         <div class="card">
           <div class="card-header">
-            <div class="card-title">📊 التعريفات الجمركية على المنتجات السعودية</div>
+            <div class="card-title">تعريفات الدولة الأولى بالرعاية · HS6</div>
           </div>
+          <label id="mfn-filter" hidden>سنة البيانات <select id="mfn-year"></select></label>
+          <p id="mfn-info" style="line-height:1.8;margin:12px 0"></p>
+          <a id="mfn-source" target="_blank" rel="noopener noreferrer" hidden>طلب المصدر لدى منظمة التجارة العالمية (يتطلب مفتاحًا)</a>
           <div style="overflow-x:auto">
             <table class="tbl">
               <thead><tr><th>المنتج</th><th>كود HS</th><th>🇨🇳 الصين</th><th>🇮🇳 الهند</th><th>🇪🇺 EU</th><th>🇺🇸 USA</th><th>🇯🇵 اليابان</th><th>أدنى نسبة</th></tr></thead>
               <tbody id="tariff-full-body"></tbody>
             </table>
           </div>
-          <div style="display:flex;gap:16px;margin-top:12px;font-size:11px;color:var(--t3)">
-            <span style="display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block"></span>أقل من 5% — مناسب</span>
-            <span style="display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:var(--amber);display:inline-block"></span>5–10% — متوسط</span>
-            <span style="display:flex;align-items:center;gap:4px"><span style="width:8px;height:8px;border-radius:50%;background:var(--red);display:inline-block"></span>10% فأكثر — تحدي</span>
-          </div>
+
         </div>
       </div>
 
