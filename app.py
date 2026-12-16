@@ -13,6 +13,7 @@ import math
 import storage
 import markets
 import tariffs
+import comtrade
 import wto_catalog as wto
 import click
 import json
@@ -895,6 +896,27 @@ def sync_tariffs(year):
     except Exception as exc:
         raise click.ClickException("Tariff sync failed: " + type(exc).__name__) from None
     click.echo(f"Archived {count} MFN observations in run {run}")
+
+
+@app.get("/api/bilateral")
+def bilateral():
+    try:
+        return jsonify(comtrade.latest() or {"rows": [], "count": 0})
+    except (storage.psycopg.Error, ValueError):
+        abort(503)
+
+
+@app.cli.command("sync-comtrade")
+@click.argument("year", type=click.IntRange(2023, date.today().year))
+def sync_comtrade(year):
+    """Fetch two years of public HS6 import records without WTO credentials."""
+    if not storage.configured():
+        raise click.ClickException("Configure the development database")
+    try:
+        run, count = comtrade.sync(year)
+    except Exception as exc:
+        raise click.ClickException("Comtrade sync failed: " + type(exc).__name__) from None
+    click.echo(f"Archived {count} UN Comtrade records in run {run}")
 
 
 if __name__ == "__main__":
